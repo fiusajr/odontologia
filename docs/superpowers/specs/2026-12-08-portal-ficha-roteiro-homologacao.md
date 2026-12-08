@@ -104,7 +104,9 @@ Pré-requisitos: a confirmação automática ligada em **Mensagens**, a consulta
 
 ## J. Clínica bloqueada
 
-- [ ] Bloquear a clínica de teste (como já feito nos testes do portal). No portal, tentar enviar a ficha: o envio é **recusado**: o paciente vê uma mensagem de erro em vermelho abaixo do formulário e nenhuma anamnese é gravada. Desbloquear a clínica.
+- [ ] Bloquear a clínica de teste (como já feito nos testes do portal) **antes** de abrir o portal. O cartão **Atualize sua ficha de saúde** não aparece no Início, e o link `/ficha` mostra "A ficha de saúde não está disponível agora" com o botão **Voltar ao início** (sem formulário). Nenhuma anamnese é gravada.
+- [ ] (Opcional) Com a clínica desbloqueada, abrir o formulário da ficha e preencher; bloquear a clínica; tocar em **Enviar**. Aparece em vermelho "A clínica está com o sistema bloqueado. Fale com a clínica." e nenhuma anamnese é gravada.
+- [ ] Desbloquear a clínica ao final.
 
 ## K. Aba "Cuidados"
 
