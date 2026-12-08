@@ -8,7 +8,7 @@ const TZ = 'America/Sao_Paulo'
 const config = { ...PORTAL_CONFIG_PADRAO, enabled: true }
 
 function consulta(id: string, start: string, status: string): ConsultaPortal {
-  return { id, start_time: start, end_time: start, status, procedure: null, professional_id: 'p', professional_name: 'Anne', source: null }
+  return { id, start_time: start, end_time: start, status, procedure: null, professional_id: 'p', professional_name: 'Anne', source: null, block_notified_at: null, bloqueio_fim: null }
 }
 function parcela(id: string, due: string | null, status: string, over: Partial<ParcelaPortal> = {}): ParcelaPortal {
   return { id, amount: 100, due_date: due, status, installment_number: null, installment_count: null, description: null, invoice_url: 'https://pagar.exemplo/x', ...over } as ParcelaPortal

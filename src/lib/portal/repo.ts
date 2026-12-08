@@ -47,6 +47,10 @@ export type ConsultaPortal = {
   professional_id: string
   professional_name: string
   source: string | null
+  /** Preenchido quando o paciente foi avisado de que a consulta cai em um bloqueio da agenda. */
+  block_notified_at: string | null
+  /** Fim do bloqueio que afeta a consulta (null sem bloqueio). */
+  bloqueio_fim: string | null
 }
 
 export type TratamentoPortal = {
@@ -96,10 +100,13 @@ export interface PortalAgendaDeps {
   registrarEvento(e: EventoPortal): Promise<void>
 }
 
-const CAMPOS_CONSULTA = 'id, start_time, end_time, status, procedure, professional_id, source, professionals(name)'
-type LinhaConsulta = Omit<ConsultaPortal, 'professional_name'> & { professionals: Um<{ name: string }> }
-function paraConsulta({ professionals, ...c }: LinhaConsulta): ConsultaPortal {
-  return { ...c, professional_name: nomeExibicao(um(professionals)?.name ?? '') }
+const CAMPOS_CONSULTA = 'id, start_time, end_time, status, procedure, professional_id, source, block_notified_at, professionals(name), block:agenda_blocks(end_time)'
+type LinhaConsulta = Omit<ConsultaPortal, 'professional_name' | 'bloqueio_fim'> & {
+  professionals: Um<{ name: string }>
+  block: Um<{ end_time: string }>
+}
+function paraConsulta({ professionals, block, ...c }: LinhaConsulta): ConsultaPortal {
+  return { ...c, professional_name: nomeExibicao(um(professionals)?.name ?? ''), bloqueio_fim: um(block)?.end_time ?? null }
 }
 
 function check(error: { message: string } | null): void {

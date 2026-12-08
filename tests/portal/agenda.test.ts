@@ -31,7 +31,7 @@ const avaliacao: TipoConsulta = { id: 'avaliacao', nome: 'Avaliação', duracao_
 function consulta(over: Partial<ConsultaPortal> = {}): ConsultaPortal {
   return {
     id: C1, start_time: '2026-12-10T13:00:00.000Z', end_time: '2026-12-10T14:00:00.000Z', status: 'scheduled',
-    procedure: 'Manutenção', professional_id: P1, professional_name: 'Anne', source: null, ...over,
+    procedure: 'Manutenção', professional_id: P1, professional_name: 'Anne', source: null, block_notified_at: null, bloqueio_fim: null, ...over,
   }
 }
 
@@ -77,6 +77,17 @@ describe('podeAlterar', () => {
   it('só scheduled/confirmed', () => {
     expect(podeAlterar(em(48, 'waiting'), AGORA, 24)).toBe(false)
     expect(podeAlterar(em(48, 'cancelled'), AGORA, 24)).toBe(false)
+  })
+})
+
+describe('podeAlterar de consulta avisada de bloqueio', () => {
+  const daqui2h = new Date(AGORA.getTime() + 2 * 3_600_000).toISOString()
+  it('ignora o prazo mínimo quando há aviso', () => {
+    expect(podeAlterar(consulta({ start_time: daqui2h, block_notified_at: AGORA.toISOString() }), AGORA, 24)).toBe(true)
+    expect(podeAlterar(consulta({ start_time: daqui2h }), AGORA, 24)).toBe(false)
+  })
+  it('continua exigindo consulta ativa', () => {
+    expect(podeAlterar(consulta({ start_time: daqui2h, status: 'cancelled', block_notified_at: AGORA.toISOString() }), AGORA, 24)).toBe(false)
   })
 })
 
@@ -307,6 +318,20 @@ describe('executarAcao', () => {
     expect(d.gravar).not.toHaveBeenCalled()
   })
 
+  it('remarcar consulta avisada dentro do prazo → grava com replaceId', async () => {
+    const perto = consulta({
+      start_time: '2026-12-08T13:00:00.000Z', end_time: '2026-12-08T14:00:00.000Z',
+      block_notified_at: AGORA.toISOString(), bloqueio_fim: '2026-12-20T03:00:00.000Z',
+    })
+    const { d } = deps({
+      consulta: vi.fn(async () => perto),
+      carregar: vi.fn(async () => ({ profissionais: [{ ...anne, whatsappBooking: false }], ocupados: [] })),
+    })
+    const r = await executarAcao({ tipo: 'remarcar', consultaId: C1, inicio: '2026-12-21T11:00:00.000Z' }, sessao({}, { horas_minimas_alterar: 168 }), AGORA, d)
+    expect(r).toEqual({ status: 200, body: { ok: true, id: 'novo-1' } })
+    expect(d.gravar).toHaveBeenCalledWith(expect.objectContaining({ replaceId: C1, start: '2026-12-21T11:00:00.000Z' }))
+  })
+
   it('confirmar: só scheduled; 0 linhas → 409; ok → evento confirmou', async () => {
     const { d, eventos } = deps()
     expect(await executarAcao({ tipo: 'confirmar', consultaId: C1 }, sessao(), AGORA, d)).toEqual({ status: 200, body: { ok: true } })
@@ -420,5 +445,43 @@ describe('partesDataHora', () => {
     const { partesDataHora } = await import('@/components/portal/formato')
     expect(partesDataHora('2026-12-08T13:00:00Z', TZ)).toEqual({ semana: 'Ter', data: '8/12', hora: '10:00' })
     expect(partesDataHora('2026-12-12T03:05:00Z', TZ)).toEqual({ semana: 'Sáb', data: '12/12', hora: '00:05' })
+  })
+})
+
+describe('consultarHorarios remarcar de consulta avisada', () => {
+  const DIA = 86_400_000
+  const fim = new Date(AGORA.getTime() + 40 * DIA).toISOString() // bloqueio termina daqui a 40 dias
+  const avisada = consulta({
+    start_time: '2026-12-08T13:00:00.000Z', end_time: '2026-12-08T14:00:00.000Z',
+    block_notified_at: AGORA.toISOString(), bloqueio_fim: fim,
+  })
+  const montar = () => deps({
+    consulta: vi.fn(async () => avisada),
+    configAgenda: vi.fn(async () => ({ hours: CLINICA, tipos: [avaliacao], regras: { ...regras, dias_a_frente: 30 } })),
+    carregar: vi.fn(async () => ({ profissionais: [{ ...anne, whatsappBooking: false }], ocupados: [] })),
+  })
+
+  it('dias vão do dia do fim do bloqueio até 30 dias depois, com horários', async () => {
+    const { d } = montar()
+    const r = await consultarHorarios({ modo: 'remarcar', consultaId: C1, dia: null }, sessao({}, { horas_minimas_alterar: 168 }), AGORA, d)
+    expect(r.status).toBe(200)
+    const dias = r.body.dias as string[]
+    const primeiro = todayYmd(new Date(fim), TZ)
+    expect(dias[0]).toBe(primeiro)
+    expect(dias).toHaveLength(31)
+    expect(dias.every((x) => x >= primeiro)).toBe(true)
+    expect((r.body.horarios as unknown[]).length).toBeGreaterThan(0)
+    const to = (vi.mocked(d.carregar).mock.calls[0] as unknown as [string, Date, Date])[2]
+    expect(to.getTime()).toBeGreaterThanOrEqual(new Date(fim).getTime() + 30 * DIA)
+  })
+
+  it('sem aviso a janela não muda', async () => {
+    const { d } = deps({
+      consulta: vi.fn(async () => consulta()),
+      configAgenda: vi.fn(async () => ({ hours: CLINICA, tipos: [avaliacao], regras: { ...regras, dias_a_frente: 30 } })),
+    })
+    const r = await consultarHorarios({ modo: 'remarcar', consultaId: C1, dia: null }, sessao(), AGORA, d)
+    expect((r.body.dias as string[])).toHaveLength(31)
+    expect((r.body.dias as string[])[0]).toBe('2026-12-07')
   })
 })
