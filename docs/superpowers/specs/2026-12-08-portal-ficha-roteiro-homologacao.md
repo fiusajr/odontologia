@@ -77,7 +77,7 @@ Use o paciente 2. Para envelhecer a ficha dele:
 
 ## F. Campos protegidos
 
-- [ ] No passo **Seus dados**, nome, CPF e data de nascimento aparecem **sem edição**, com "Para mudar, fale com a clínica".
+- [ ] No passo **Seus dados**, nome, CPF, data de nascimento e WhatsApp aparecem **sem edição**, com "Para mudar, fale com a clínica".
 - [ ] (Desenvolvedor) Enviar à rota do portal um corpo com `name`, `cpf` ou `birth_date`: o valor **não** muda no cadastro.
 
 ## G. Linha na confirmação automática
@@ -90,8 +90,10 @@ Pré-requisitos: a confirmação automática ligada em **Mensagens**, a consulta
 
 ## H. Botão "Enviar ficha de saúde"
 
-- [ ] No cartão **Portal do paciente** da ficha do paciente 1, clicar em **Enviar ficha de saúde**. Chega no WhatsApp: "Olá, <nome>! Antes da sua próxima consulta na <clínica>, preencha sua ficha de saúde: <link>/ficha", e o link abre a ficha.
-- [ ] Com o WhatsApp desconectado ou paciente sem telefone, a tela oferece copiar o link, como nos cuidados.
+- [ ] Pré-requisitos do botão: o portal ligado na clínica e o paciente com data de nascimento. Sem data de nascimento, o botão fica desativado (passar o mouse mostra a dica). Sem o portal ligado, a linha de botões nem aparece.
+- [ ] Na ficha do paciente 1, na linha de botões do portal (Enviar link do portal, **Enviar ficha de saúde**, Copiar link...), clicar em **Enviar ficha de saúde**. Aparece "Ficha de saúde enviada pelo WhatsApp." e chega no WhatsApp: "Olá, <nome>! Antes da sua próxima consulta na <clínica>, preencha sua ficha de saúde: <link>/ficha", e o link abre a ficha.
+- [ ] Com a opção **Pedir ficha de saúde aos pacientes** desligada, clicar no botão mostra "Ligue a ficha de saúde em Configurações → Portal do paciente.".
+- [ ] Com o WhatsApp desconectado ou paciente sem telefone, a tela mostra a mensagem de erro do envio (não há botão de copiar nesse caso). Alternativa manual: clicar em **Copiar link** e colar o link no WhatsApp, acrescentando `/ficha` no fim.
 
 ## I. Desligar a opção
 
@@ -102,7 +104,7 @@ Pré-requisitos: a confirmação automática ligada em **Mensagens**, a consulta
 
 ## J. Clínica bloqueada
 
-- [ ] Bloquear a clínica de teste (como já feito nos testes do portal). No portal, tentar enviar a ficha: o envio é **recusado** (403) e nenhuma anamnese é gravada. Desbloquear a clínica.
+- [ ] Bloquear a clínica de teste (como já feito nos testes do portal). No portal, tentar enviar a ficha: o envio é **recusado**: o paciente vê uma mensagem de erro em vermelho abaixo do formulário e nenhuma anamnese é gravada. Desbloquear a clínica.
 
 ## K. Aba "Cuidados"
 
