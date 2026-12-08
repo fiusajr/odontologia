@@ -131,6 +131,30 @@ describe('avisarAfetados', () => {
     expect(body).not.toMatch(/férias|ferias/i)
   })
 
+  it('linkPortal falha em uma consulta → só ela volta com erro; a outra é enviada', async () => {
+    const d = deps([consulta({ id: 'a1' }), consulta({ id: 'a2', patient_id: 'p2' })], {
+      linkPortal: vi.fn(async (_c: string, p: string) => {
+        if (p === 'p1') throw new Error('RPC fora do ar')
+        return `https://app.exemplo/p/tok-${p}`
+      }),
+    })
+    expect(await avisarAfetados(input(['a1', 'a2']), d)).toEqual([
+      { id: 'a1', ok: false, motivo: 'RPC fora do ar' },
+      { id: 'a2', ok: true },
+    ])
+    expect(d.enviar).toHaveBeenCalledTimes(1)
+    expect(d.carimbar).toHaveBeenCalledTimes(1)
+  })
+
+  it('carimbar falha depois do envio → ok:true e sem reenvio', async () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const d = deps([consulta()], { carimbar: vi.fn(async () => { throw new Error('banco fora') }) })
+    expect(await avisarAfetados(input(['a1']), d)).toEqual([{ id: 'a1', ok: true }])
+    expect(d.enviar).toHaveBeenCalledTimes(1)
+    expect(erro.mock.calls[0][0]).toContain('[agenda/avisar]')
+    erro.mockRestore()
+  })
+
   it('ids repetidos viram um só envio', async () => {
     const d = deps([consulta()])
     expect(await avisarAfetados(input(['a1', 'a1']), d)).toEqual([{ id: 'a1', ok: true }])

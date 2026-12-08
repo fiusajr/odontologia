@@ -74,7 +74,9 @@ export async function avisarAfetados(
   const ids = [...new Set(input.consultaIds)]
   const porId = new Map((await deps.consultas(clinicId, ids)).map((c) => [c.id, c]))
   const usaPortal = modelo.includes('{portal}')
-  let contexto: { portal: boolean; clinica: { name: string; timezone: string } } | null = null
+  // Falhas aqui derrubam o pedido inteiro, mas nada foi enviado ainda.
+  const clinica = await deps.clinica(clinicId)
+  let portalLigado: boolean | null = null
 
   const out: ResultadoAviso[] = []
   for (const id of ids) {
@@ -92,31 +94,40 @@ export async function avisarAfetados(
       continue
     }
 
-    contexto ??= {
-      portal: usaPortal && (await deps.portalLigado(clinicId)),
-      clinica: await deps.clinica(clinicId),
-    }
-    const portal = contexto.portal && c.patient.birthdate ? await deps.linkPortal(clinicId, c.patient_id) : undefined
-    const ctx = buildContext({
-      patient: {
-        id: c.patient_id, name: c.patient.name, birthdate: c.patient.birthdate,
-        phone: null, whatsapp: null, whatsapp_opt_out: false,
-      },
-      clinicName: contexto.clinica.name,
-      tz: contexto.clinica.timezone,
-      appointment: {
-        id: c.id, patient_id: c.patient_id, professional_name: c.professional_name,
-        start_time: c.start_time, status: c.status,
-      },
-      portal,
-    })
+    // Cada consulta é isolada: uma falha não derruba as demais nem esconde envios já feitos.
+    try {
+      portalLigado ??= usaPortal && (await deps.portalLigado(clinicId))
+      const portal = portalLigado && c.patient.birthdate ? await deps.linkPortal(clinicId, c.patient_id) : undefined
+      const ctx = buildContext({
+        patient: {
+          id: c.patient_id, name: c.patient.name, birthdate: c.patient.birthdate,
+          phone: null, whatsapp: null, whatsapp_opt_out: false,
+        },
+        clinicName: clinica.name,
+        tz: clinica.timezone,
+        appointment: {
+          id: c.id, patient_id: c.patient_id, professional_name: c.professional_name,
+          start_time: c.start_time, status: c.status,
+        },
+        portal,
+      })
 
-    const res = await deps.enviar(clinicId, c.patient_id, textoAviso(modelo, ctx))
-    if (res.status !== 200) {
-      out.push({ id, ok: false, motivo: erroDoEnvio(res.body) })
+      const res = await deps.enviar(clinicId, c.patient_id, textoAviso(modelo, ctx))
+      if (res.status !== 200) {
+        out.push({ id, ok: false, motivo: erroDoEnvio(res.body) })
+        continue
+      }
+    } catch (e) {
+      out.push({ id, ok: false, motivo: (e as Error)?.message || 'Erro ao enviar' })
       continue
     }
-    await deps.carimbar(clinicId, bloqueio.id, id, agora)
+
+    // A mensagem já saiu: falha ao carimbar não vira erro (reenviar duplicaria o aviso).
+    try {
+      await deps.carimbar(clinicId, bloqueio.id, id, agora)
+    } catch (e) {
+      console.error('[agenda/avisar] aviso enviado, mas falhou ao carimbar a consulta', id, (e as Error)?.message)
+    }
     out.push({ id, ok: true })
   }
   return out
