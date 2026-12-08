@@ -42,13 +42,18 @@ export default async function Page({ params }: PageProps<'/a/[token]'>) {
     )
   }
 
-  if (tela.kind === 'respondida') {
+  if (tela.kind === 'respondida' && tela.expirada) {
     return (
       <Card>
         <h1 className="text-lg font-semibold text-tinta">Este link de avaliação não está mais disponível</h1>
         <p className="mt-2 text-sm text-tinta-3">Obrigado pela sua avaliação!</p>
       </Card>
     )
+  }
+
+  if (tela.kind === 'respondida') {
+    // no prazo: agradece e mantém o "Avaliar no Google" para quem fechou a aba antes de tocar
+    return <TelaAvaliacao token={token} clinicaNome={tela.clinicaNome} googleUrl={tela.googleUrl} jaRespondida />
   }
 
   return (

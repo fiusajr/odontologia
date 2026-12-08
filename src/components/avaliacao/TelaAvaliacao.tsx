@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import { COMENTARIO_MAX } from '@/lib/avaliacao/regras'
-
-type Etapa = 'nota' | 'comentario' | 'obrigadoBaixa' | 'obrigadoAlta' | 'jaRespondida'
+import { etapaAposComentario, etapaAposNota, type Etapa } from '@/lib/avaliacao/etapas'
 
 const ERRO = 'Não foi possível enviar. Tente novamente.'
 
@@ -12,11 +11,13 @@ type Props = {
   clinicaNome: string
   googleUrl: string | null
   /** Nota baixa já dada e comentário ainda não enviado. */
-  comentarioPendente: boolean
+  comentarioPendente?: boolean
+  /** Link no prazo e já respondido: abre no agradecimento (com o Google, se houver). */
+  jaRespondida?: boolean
 }
 
-export default function TelaAvaliacao({ token, clinicaNome, googleUrl: googleInicial, comentarioPendente }: Props) {
-  const [etapa, setEtapa] = useState<Etapa>(comentarioPendente ? 'comentario' : 'nota')
+export default function TelaAvaliacao({ token, clinicaNome, googleUrl: googleInicial, comentarioPendente, jaRespondida }: Props) {
+  const [etapa, setEtapa] = useState<Etapa>(jaRespondida ? 'jaRespondida' : comentarioPendente ? 'comentario' : 'nota')
   const [nota, setNota] = useState<number | null>(null)
   const [googleUrl, setGoogleUrl] = useState<string | null>(googleInicial)
   const [texto, setTexto] = useState('')
@@ -40,11 +41,10 @@ export default function TelaAvaliacao({ token, clinicaNome, googleUrl: googleIni
     setNota(n)
     try {
       const r = await post('nota', { nota: n })
-      if (r.status === 200) {
-        setGoogleUrl(typeof r.body.googleUrl === 'string' ? r.body.googleUrl : null)
-        setEtapa(r.body.baixa === true ? 'comentario' : 'obrigadoAlta')
-      } else if (r.status === 409 || r.status === 404) {
-        setEtapa('jaRespondida')
+      const proxima = etapaAposNota(r.status, r.body.baixa === true)
+      if (r.status === 200) setGoogleUrl(typeof r.body.googleUrl === 'string' ? r.body.googleUrl : null)
+      if (proxima) {
+        setEtapa(proxima)
       } else {
         setNota(null)
         setErro(ERRO)
@@ -68,8 +68,8 @@ export default function TelaAvaliacao({ token, clinicaNome, googleUrl: googleIni
     setErro(null)
     try {
       const r = await post('comentario', { texto })
-      if (r.status === 200 || r.status === 409) setEtapa('obrigadoBaixa')
-      else if (r.status === 404) setEtapa('jaRespondida')
+      const proxima = etapaAposComentario(r.status)
+      if (proxima) setEtapa(proxima)
       else setErro(r.status === 422 && typeof r.body.error === 'string' ? r.body.error : ERRO)
     } catch {
       setErro(ERRO)
@@ -174,7 +174,22 @@ export default function TelaAvaliacao({ token, clinicaNome, googleUrl: googleIni
           ))}
 
         {etapa === 'jaRespondida' && (
-          <h1 className="mt-2 text-lg font-semibold text-tinta">Obrigado pela sua avaliação!</h1>
+          <>
+            <h1 className="mt-2 text-lg font-semibold text-tinta">Obrigado pela sua avaliação!</h1>
+            {googleUrl && (
+              <button
+                type="button"
+                onClick={abrirGoogle}
+                className="mt-5 w-full rounded-xl bg-petroleo px-5 py-3 text-sm font-medium text-white hover:bg-petroleo-escuro"
+              >
+                Avaliar no Google
+              </button>
+            )}
+          </>
+        )}
+
+        {etapa === 'indisponivel' && (
+          <h1 className="mt-2 text-lg font-semibold text-tinta">Este link de avaliação não está mais disponível</h1>
         )}
 
         {erro && (

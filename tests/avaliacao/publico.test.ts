@@ -6,6 +6,7 @@ import {
   telaAvaliacao,
   type AvaliacaoDeps,
 } from '@/lib/avaliacao/publico'
+import { etapaAposComentario, etapaAposNota } from '@/lib/avaliacao/etapas'
 import { createAvaliacaoDeps } from '@/lib/avaliacao/repo'
 import { rotaSemLogin } from '@/lib/auth/rotaSemLogin'
 import { fakeAdmin } from '../fakeSupabase'
@@ -259,14 +260,56 @@ describe('telaAvaliacao', () => {
     })
   })
 
-  it('nota alta, ou nota baixa já comentada → respondida', async () => {
-    expect(await telaAvaliacao(TOKEN, AGORA, falsas({ linha: { rating: 5 } }).deps)).toEqual({ kind: 'respondida' })
-    expect(await telaAvaliacao(TOKEN, AGORA, falsas({ linha: { rating: 1, comment: 'x' } }).deps)).toEqual({ kind: 'respondida' })
+  it('nota alta, ou nota baixa já comentada, no prazo → respondida com o link do Google', async () => {
+    const valida = { kind: 'respondida', expirada: false, clinicaNome: 'Clínica Sorriso', googleUrl: GOOGLE }
+    expect(await telaAvaliacao(TOKEN, AGORA, falsas({ linha: { rating: 5 } }).deps)).toEqual(valida)
+    expect(await telaAvaliacao(TOKEN, AGORA, falsas({ linha: { rating: 1, comment: 'x' } }).deps)).toEqual(valida)
   })
 
-  it('nota dada e link expirado → respondida (mesmo com comentário pendente)', async () => {
+  it('respondida no prazo sem link do Google → googleUrl null', async () => {
+    expect(await telaAvaliacao(TOKEN, AGORA, falsas({ linha: { rating: 5 }, google: null }).deps)).toEqual({
+      kind: 'respondida',
+      expirada: false,
+      clinicaNome: 'Clínica Sorriso',
+      googleUrl: null,
+    })
+  })
+
+  it('nota dada e link expirado → respondida expirada, sem Google (mesmo com comentário pendente)', async () => {
     const exp = '2026-12-01T00:00:00.000Z'
-    expect(await telaAvaliacao(TOKEN, AGORA, falsas({ linha: { rating: 2, expires_at: exp } }).deps)).toEqual({ kind: 'respondida' })
+    for (const linha of [{ rating: 2, expires_at: exp }, { rating: 5, expires_at: exp }]) {
+      expect(await telaAvaliacao(TOKEN, AGORA, falsas({ linha }).deps)).toEqual({
+        kind: 'respondida',
+        expirada: true,
+        clinicaNome: 'Clínica Sorriso',
+        googleUrl: null,
+      })
+    }
+  })
+
+  it('depois da nota alta, o clique no Google ainda é registrado enquanto o link vale', async () => {
+    const { deps, linha } = falsas({ linha: { rating: 5 } })
+    expect(await clicarGoogle(TOKEN, AGORA, deps)).toEqual({ status: 200, body: { ok: true, url: GOOGLE } })
+    expect(linha?.google_clicked_at).toBe(AGORA.toISOString())
+  })
+})
+
+describe('etapas da tela pública', () => {
+  it('nota: 200 segue pela nota; 409 → já respondida; 404 → indisponível; outro → erro', () => {
+    expect(etapaAposNota(200, true)).toBe('comentario')
+    expect(etapaAposNota(200, false)).toBe('obrigadoAlta')
+    expect(etapaAposNota(409, false)).toBe('jaRespondida')
+    expect(etapaAposNota(404, false)).toBe('indisponivel')
+    expect(etapaAposNota(500, false)).toBeNull()
+    expect(etapaAposNota(422, false)).toBeNull()
+  })
+
+  it('comentário: 200/409 → obrigado; 404 → indisponível; outro → erro', () => {
+    expect(etapaAposComentario(200)).toBe('obrigadoBaixa')
+    expect(etapaAposComentario(409)).toBe('obrigadoBaixa')
+    expect(etapaAposComentario(404)).toBe('indisponivel')
+    expect(etapaAposComentario(422)).toBeNull()
+    expect(etapaAposComentario(500)).toBeNull()
   })
 })
 

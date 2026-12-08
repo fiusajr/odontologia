@@ -29,7 +29,14 @@ export interface AvaliacaoDeps {
 
 export type TelaPublica =
   | { kind: 'indisponivel' }
-  | { kind: 'respondida' }
+  | {
+      kind: 'respondida'
+      /** Vencido: a página só diz que o link não está mais disponível. */
+      expirada: boolean
+      clinicaNome: string
+      /** No prazo e com link válido: o botão "Avaliar no Google" continua na tela. Vencido: sempre null. */
+      googleUrl: string | null
+    }
   | {
       kind: 'aberta'
       clinicaNome: string
@@ -71,7 +78,9 @@ export async function telaAvaliacao(token: string, agora: Date, deps: AvaliacaoD
   if (!a) return { kind: 'indisponivel' }
   if (a.rating !== null) {
     // depois da nota, o link só serve para terminar o comentário da nota baixa
-    if (a.expirada || !comentarioCabe(a)) return { kind: 'respondida' }
+    if (a.expirada || !comentarioCabe(a)) {
+      return { kind: 'respondida', expirada: a.expirada, clinicaNome: a.clinicaNome, googleUrl: a.expirada ? null : a.googleUrl }
+    }
   } else if (a.expirada) {
     return { kind: 'indisponivel' }
   }
