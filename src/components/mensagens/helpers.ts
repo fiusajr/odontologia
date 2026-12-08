@@ -8,8 +8,8 @@ export const PAGE_SIZE = 50
 /** Variáveis que o editor oferece como atalho para cada tipo. */
 export function variablesFor(type: MessageType, all: readonly string[]): string[] {
   return all.filter((v) => {
-    if (v === 'portal') return type === 'confirmation' || type === 'reminder'
-    return v !== 'link' || type === 'charge' || type === 'payment_due' || type === 'budget' || type === 'budget_reminder'
+    if (v === 'portal') return type === 'confirmation' || type === 'reminder' || type === 'care'
+    return v !== 'link' || type === 'charge' || type === 'payment_due' || type === 'budget' || type === 'budget_reminder' || type === 'care'
   })
 }
 
@@ -24,7 +24,7 @@ export function resolveTz(tz: unknown): string {
   }
 }
 
-export const SETTING_ORDER: MessageType[] = ['confirmation', 'reminder', 'recall', 'birthday', 'charge', 'payment_due', 'budget_reminder', 'budget']
+export const SETTING_ORDER: MessageType[] = ['confirmation', 'reminder', 'recall', 'birthday', 'charge', 'payment_due', 'budget_reminder', 'budget', 'care']
 
 export const SETTING_META: Record<MessageType, { title: string; description: string }> = {
   confirmation: { title: 'Confirmação de consulta', description: 'Pede ao paciente que confirme ou desmarque a consulta antes do horário.' },
@@ -35,6 +35,7 @@ export const SETTING_META: Record<MessageType, { title: string; description: str
   payment_due: { title: 'Lembrete de vencimento', description: 'Avisa o paciente antes do vencimento de uma cobrança.' },
   budget: { title: 'Envio de orçamento', description: 'Texto da mensagem com o link do orçamento.' },
   budget_reminder: { title: 'Lembrete de orçamento', description: 'Avisa o paciente que o orçamento ainda está disponível.' },
+  care: { title: 'Cuidados após o procedimento', description: 'Mensagem com o link do portal quando a clínica envia os cuidados.' },
 }
 
 export const KIND_LABELS: Record<MessageKind, string> = {
@@ -46,6 +47,7 @@ export const KIND_LABELS: Record<MessageKind, string> = {
   payment_due: 'Lembrete de vencimento',
   budget: 'Orçamento',
   budget_reminder: 'Lembrete de orçamento',
+  care: 'Cuidados',
   manual: 'Manual',
   auto_reply: 'Resposta automática',
   incoming: 'Recebida',
@@ -153,6 +155,7 @@ export function validateConfig(type: MessageType, form: ConfigForm): ConfigResul
     }
     case 'birthday':
     case 'budget':
+    case 'care':
       return { ok: true, config: {} }
     case 'budget_reminder': {
       const nums = form.days.map((d) => parseIntInRange(d, 1, 60))

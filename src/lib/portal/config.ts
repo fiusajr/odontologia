@@ -5,6 +5,7 @@ export type PortalConfig = {
   booking_enabled: boolean
   tipos_liberados: string[]
   horas_minimas_alterar: number
+  cuidados_automatico: boolean
 }
 
 export const PORTAL_CONFIG_PADRAO: PortalConfig = {
@@ -12,6 +13,7 @@ export const PORTAL_CONFIG_PADRAO: PortalConfig = {
   booking_enabled: false,
   tipos_liberados: [],
   horas_minimas_alterar: 24,
+  cuidados_automatico: false,
 }
 
 function asObj(raw: unknown): Record<string, unknown> {
@@ -34,6 +36,8 @@ export function normalizePortalConfig(raw: unknown): PortalConfig {
     horas_minimas_alterar: inRange(o.horas_minimas_alterar, 0, 168)
       ? o.horas_minimas_alterar
       : PORTAL_CONFIG_PADRAO.horas_minimas_alterar,
+    cuidados_automatico:
+      typeof o.cuidados_automatico === 'boolean' ? o.cuidados_automatico : PORTAL_CONFIG_PADRAO.cuidados_automatico,
   }
 }
 
@@ -48,6 +52,9 @@ export function validatePortalConfig(
   if (!inRange(o.horas_minimas_alterar, 0, 168)) {
     return { ok: false, error: 'Antecedência mínima deve ser de 0 a 168 horas' }
   }
+  if (o.cuidados_automatico !== undefined && typeof o.cuidados_automatico !== 'boolean') {
+    return { ok: false, error: 'Configuração do portal inválida' }
+  }
   const tipos = strings(o.tipos_liberados)
   if (!tipos) return { ok: false, error: 'Configuração do portal inválida' }
   if (!tipos.every((t) => idsTipos.has(t))) return { ok: false, error: 'Tipo de consulta inexistente' }
@@ -58,6 +65,7 @@ export function validatePortalConfig(
       booking_enabled: o.booking_enabled,
       tipos_liberados: tipos,
       horas_minimas_alterar: o.horas_minimas_alterar,
+      cuidados_automatico: o.cuidados_automatico ?? PORTAL_CONFIG_PADRAO.cuidados_automatico,
     },
   }
 }
