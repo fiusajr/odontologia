@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  avisar, idsComFalha, mesclarResultados, podeReceber, quandoConsulta, resumoAviso, seloAvisado, textoAlertaBloqueio,
+  avisar, idsComFalha, lotes, linkTelefone, mesclarResultados, podeReceber, quandoConsulta, resumoAviso, seloAvisado, textoAlertaBloqueio,
 } from '@/lib/agenda/avisoCliente'
 import type { ResultadoAviso } from '@/lib/agenda/aviso-bloqueio'
 import type { Bloqueio } from '@/lib/agenda/bloqueios'
@@ -98,6 +98,20 @@ describe('avisar', () => {
     await expect(avisar('b1', ['a1'], ' ')).rejects.toThrow('Texto vazio')
   })
 
+  it('mais de 200 ids: envia em lotes, um depois do outro, e junta os resultados', async () => {
+    const ids = Array.from({ length: 450 }, (_, i) => `a${i}`)
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      const { consultaIds } = JSON.parse(init.body as string) as { consultaIds: string[] }
+      return new Response(JSON.stringify({ resultados: consultaIds.map(ok) }), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const rs = await avisar('b1', ids, 'x')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock.mock.calls.map(([, init]) => (JSON.parse(init.body as string) as { consultaIds: string[] }).consultaIds.length))
+      .toEqual([200, 200, 50])
+    expect(rs.map((r) => r.id)).toEqual(ids)
+  })
+
   it('resposta sem JSON vira exceção genérica', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('boom', { status: 500 })))
     await expect(avisar('b1', ['a1'], 'x')).rejects.toThrow('Não foi possível enviar os avisos.')
@@ -116,9 +130,30 @@ describe('textoAlertaBloqueio', () => {
     end_time: '2027-01-12T21:00:00.000Z', all_day: false, reason: 'ferias', notes: null, ...o,
   })
   it('bloqueio do profissional', () => {
-    expect(textoAlertaBloqueio(b({ professional_id: 'p1' }), 'Dra. Teste')).toBe('Dra. Teste está bloqueada neste horário: Férias')
+    expect(textoAlertaBloqueio(b({ professional_id: 'p1' }), 'Dra. Teste')).toBe('A agenda de Dra. Teste está bloqueada neste horário: Férias')
   })
   it('bloqueio da clínica toda', () => {
     expect(textoAlertaBloqueio(b({ reason: 'evento' }), 'Dra. Teste')).toBe('A clínica está bloqueada neste horário: Evento')
+  })
+})
+
+describe('lotes', () => {
+  it('corta em pedaços de até n', () => {
+    expect(lotes(['a', 'b', 'c', 'd', 'e'], 2)).toEqual([['a', 'b'], ['c', 'd'], ['e']])
+    expect(lotes([], 2)).toEqual([])
+  })
+})
+
+describe('linkTelefone', () => {
+  it('não duplica o 55', () => {
+    expect(linkTelefone('5511987654321')).toBe('tel:+5511987654321')
+    expect(linkTelefone('(11) 98765-4321')).toBe('tel:+5511987654321')
+  })
+  it('fixo também liga', () => {
+    expect(linkTelefone('1133334444')).toBe('tel:+551133334444')
+    expect(linkTelefone('551133334444')).toBe('tel:+551133334444')
+  })
+  it('número inválido → null', () => {
+    expect(linkTelefone('123')).toBeNull()
   })
 })

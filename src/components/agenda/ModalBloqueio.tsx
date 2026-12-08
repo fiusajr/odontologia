@@ -11,7 +11,7 @@ import {
 } from '@/lib/agenda/bloqueios'
 import { TEXTO_AVISO_BLOQUEIO, type ResultadoAviso } from '@/lib/agenda/aviso-bloqueio'
 import {
-  avisar, idsComFalha, mesclarResultados, podeReceber, quandoConsulta, resumoAviso,
+  avisar, idsComFalha, linkTelefone, mesclarResultados, podeReceber, quandoConsulta, resumoAviso,
 } from '@/lib/agenda/avisoCliente'
 import { waMe } from '@/lib/portal/whatsapp'
 import { formatPhone } from '@/lib/utils'
@@ -87,11 +87,13 @@ function Contato({ a }: { a: Afetado }) {
   const tel = a.apt.patient?.whatsapp || a.apt.patient?.phone
   if (!tel) return <span className="text-tinta-4">sem telefone</span>
   const link = a.impedimento === 'recusou mensagens' ? waMe(tel) : null
-  return link ? (
-    <a href={link} target="_blank" rel="noopener noreferrer" className="text-petroleo hover:underline">{formatPhone(tel)}</a>
-  ) : (
-    <a href={`tel:+55${tel.replace(/\D/g, '').replace(/^0+/, '')}`} className="text-petroleo hover:underline">{formatPhone(tel)}</a>
-  )
+  if (link) {
+    return <a href={link} target="_blank" rel="noopener noreferrer" className="text-petroleo hover:underline">{formatPhone(tel)}</a>
+  }
+  const ligar = linkTelefone(tel)
+  return ligar
+    ? <a href={ligar} className="text-petroleo hover:underline">{formatPhone(tel)}</a>
+    : <span className="text-tinta-2">{formatPhone(tel)}</span>
 }
 
 export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padrao, pendentes, onSalvo, onFechar }: ModalBloqueioProps) {
@@ -140,7 +142,10 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
   }, [chave]) // eslint-disable-line react-hooks/exhaustive-deps -- `chave` resume alvo, bloqueioId e versao
 
   const carregando = !!chave && carga?.chave !== chave
-  const afetados = !carregando && carga ? carga.lista : null
+  // Em "Avisar pacientes pendentes", só quem ainda não foi avisado por este bloqueio.
+  const afetados = !carregando && carga?.lista
+    ? (pendentes ? carga.lista.filter((a) => !a.jaAvisado) : carga.lista)
+    : null
   const falhouLista = !carregando && !!chave && carga?.lista === null
   const marcados = (afetados ?? []).filter((a) => !a.jaAvisado && !a.impedimento && !desmarcados.has(a.apt.id))
 
@@ -367,7 +372,9 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
                 </p>
               )}
               {afetados && afetados.length === 0 && (
-                <p className="text-sm text-tinta-3">Nenhum paciente marcado neste período.</p>
+                <p className="text-sm text-tinta-3">
+                  {pendentes ? 'Nenhum paciente pendente de aviso.' : 'Nenhum paciente marcado neste período.'}
+                </p>
               )}
               {afetados && afetados.length > 0 && (
                 <>

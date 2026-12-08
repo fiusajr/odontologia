@@ -4,7 +4,8 @@ import { normalizePhone } from '@/lib/messaging/phone'
 import { formatHora } from '@/lib/messaging/time'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
-import type { ResultadoAviso } from './aviso-bloqueio'
+import { MAX_CONSULTAS_AVISO, type ResultadoAviso } from './aviso-bloqueio'
+import { waMe } from '@/lib/portal/whatsapp'
 import { MOTIVOS_BLOQUEIO, type Bloqueio } from './bloqueios'
 
 /** "6 avisados", "6 avisados, 1 falhou" ou "Nenhum aviso enviado". "ja_avisado" não conta como falha. */
@@ -27,8 +28,24 @@ export function mesclarResultados(antes: ResultadoAviso[], novos: ResultadoAviso
   return antes.map((r) => porId.get(r.id) ?? r)
 }
 
-/** POST na rota de aviso. Erro da rota (ou de rede) vira exceção com a mensagem a mostrar. */
+/** Pedaços de até `n` itens, na ordem. */
+export function lotes<T>(xs: T[], n: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n))
+  return out
+}
+
+/**
+ * Avisa pela rota, em lotes de MAX_CONSULTAS_AVISO (o limite dela), um depois do outro.
+ * Erro da rota (ou de rede) vira exceção com a mensagem a mostrar; os lotes anteriores já foram carimbados.
+ */
 export async function avisar(bloqueioId: string, consultaIds: string[], modelo: string): Promise<ResultadoAviso[]> {
+  const out: ResultadoAviso[] = []
+  for (const lote of lotes(consultaIds, MAX_CONSULTAS_AVISO)) out.push(...(await avisarLote(bloqueioId, lote, modelo)))
+  return out
+}
+
+async function avisarLote(bloqueioId: string, consultaIds: string[], modelo: string): Promise<ResultadoAviso[]> {
   const res = await fetch(`/api/agenda/bloqueios/${bloqueioId}/avisar`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -63,8 +80,14 @@ export function quandoConsulta(iso: string, tz: string): string {
 
 export const SELO_AVISADO = 'Avisado: aguardando remarcação'
 
-/** Aviso da Nova consulta: "Dra. X está bloqueada neste horário: Férias" ou "A clínica está bloqueada…". */
+/** Aviso da Nova consulta: "A agenda de Dra. X está bloqueada neste horário: Férias" ou "A clínica está bloqueada…". */
 export function textoAlertaBloqueio(b: Pick<Bloqueio, 'professional_id' | 'reason'>, nomeProfissional: string): string {
-  const quem = b.professional_id === null ? 'A clínica' : nomeProfissional
+  const quem = b.professional_id === null ? 'A clínica' : `A agenda de ${nomeProfissional}`
   return `${quem} está bloqueada neste horário: ${MOTIVOS_BLOQUEIO[b.reason]}`
+}
+
+/** Link "ligar" com código do país: celular pelo normalizePhone; fixo com 10–12 dígitos (55 só quando falta). */
+export function linkTelefone(raw: string | null | undefined): string | null {
+  const numero = normalizePhone(raw) ?? waMe(raw)?.replace('https://wa.me/', '')
+  return numero ? `tel:+${numero}` : null
 }
