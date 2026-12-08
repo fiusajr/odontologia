@@ -35,6 +35,7 @@ export default function PortalConfigPage() {
   const [enabled, setEnabled] = useState(false)
   const [booking, setBooking] = useState(false)
   const [cuidadosAuto, setCuidadosAuto] = useState(false)
+  const [fichaSaude, setFichaSaude] = useState(true)
   const [liberados, setLiberados] = useState<string[]>([])
   const [horas, setHoras] = useState('24')
   const [busy, setBusy] = useState(false)
@@ -55,6 +56,7 @@ export default function PortalConfigPage() {
       setEnabled(data.config.enabled)
       setBooking(data.config.booking_enabled)
       setCuidadosAuto(data.config.cuidados_automatico)
+      setFichaSaude(data.config.ficha_saude)
       // Tipo desativado/removido no agente some daqui (sem checkbox, não pode voltar no PUT).
       const ativos = new Set(data.tipos.map(t => t.id))
       setLiberados(data.config.tipos_liberados.filter(id => ativos.has(id)))
@@ -82,7 +84,7 @@ export default function PortalConfigPage() {
       const res = await fetch('/api/portal/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled, booking_enabled: booking, tipos_liberados: liberados, horas_minimas_alterar: h, cuidados_automatico: cuidadosAuto }),
+        body: JSON.stringify({ enabled, booking_enabled: booking, tipos_liberados: liberados, horas_minimas_alterar: h, cuidados_automatico: cuidadosAuto, ficha_saude: fichaSaude }),
       })
       const data = await res.json().catch(() => ({})) as { error?: string }
       if (!mounted.current) return
@@ -183,6 +185,17 @@ export default function PortalConfigPage() {
                 )}
               </div>
             ))}
+          </div>
+
+          <div className={cardCls}>
+            <label className="flex items-center justify-between gap-3 text-sm font-medium text-tinta">
+              Pedir ficha de saúde aos pacientes
+              <input type="checkbox" role="switch" checked={fichaSaude} disabled={!podeEditar || busy}
+                onChange={e => setFichaSaude(e.target.checked)} className="w-5 h-5 accent-petroleo shrink-0" />
+            </label>
+            <p className="text-xs text-tinta-3">
+              Pede a ficha a quem não tem ou tem ficha com mais de 6 meses, no Início do portal e na mensagem de confirmação.
+            </p>
           </div>
 
           <SecaoCuidados automatico={cuidadosAuto} onAutomatico={setCuidadosAuto} somenteLeitura={!podeEditar || busy} />

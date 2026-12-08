@@ -38,7 +38,7 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
     void carregar()
   }, [carregar])
 
-  async function agir(acao: 'enviar' | 'copiar' | 'novo' | 'destravar') {
+  async function agir(acao: 'enviar' | 'copiar' | 'novo' | 'destravar' | 'ficha') {
     setOcupado(true)
     setAviso(null)
     try {
@@ -57,6 +57,8 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
         setAviso({ texto: 'Link copiado.', erro: false })
       } else if (acao === 'enviar') {
         setAviso({ texto: 'Link enviado pelo WhatsApp.', erro: false })
+      } else if (acao === 'ficha') {
+        setAviso({ texto: 'Ficha de saúde enviada pelo WhatsApp.', erro: false })
       } else if (acao === 'novo') {
         setAviso({ texto: 'Novo link gerado.', erro: false })
       } else {
@@ -139,6 +141,15 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
             onClick={() => agir('enviar')}
           >
             Enviar link do portal
+          </button>
+          <button
+            type="button"
+            className={BTN}
+            disabled={ocupado || !estado.temDataNascimento}
+            title={estado.temDataNascimento ? undefined : 'Cadastre a data de nascimento do paciente para enviar o link.'}
+            onClick={() => agir('ficha')}
+          >
+            Enviar ficha de saúde
           </button>
           <button type="button" className={BTN} disabled={ocupado} onClick={() => agir('copiar')}>
             Copiar link

@@ -14,6 +14,7 @@ import { appendText } from '@/lib/ia/texto'
 import { acharModelo, modeloPadrao, estadoOrganizacao } from '@/lib/ia/anamnese/modelo'
 import { useAlvoVoz, useVozStore, type AlvoVoz } from '@/store/vozStore'
 import { useClinicStore } from '@/store/clinicStore'
+import { seloAnamnese, destacarResposta } from '@/lib/portal/ficha/selos'
 import type { AnamnesisTemplate, AnamnesisQuestion } from '@/types'
 
 interface Anamnese {
@@ -23,6 +24,8 @@ interface Anamnese {
   answers: Record<string, string>
   notes: string | null
   ai_used: boolean
+  source: 'clinica' | 'paciente'
+  unchanged_from: string | null
   created_at: string
   template?: AnamnesisTemplate
 }
@@ -119,6 +122,7 @@ export function TabAnamneses({ patientId, clinicId }: Props) {
           {anamneses.map((a) => {
             const expanded = expandedId === a.id
             const questions: AnamnesisQuestion[] = a.template?.questions || []
+            const selo = seloAnamnese(a, 'America/Sao_Paulo')
             return (
               <div key={a.id} className="bg-white rounded-xl border border-linha overflow-hidden">
                 <button
@@ -129,6 +133,7 @@ export function TabAnamneses({ patientId, clinicId }: Props) {
                     <p className="text-sm font-semibold text-tinta">
                       {a.template?.name || 'Anamnese'}
                     </p>
+                    {selo && <p className="text-xs text-petroleo mt-0.5">{selo}</p>}
                     <p className="text-xs text-tinta-3 mt-0.5">
                       {format(parseISO(a.created_at), "d 'de' MMMM 'de' yyyy", { locale: ptBR })}
                       {' · '}{questions.length} pergunta(s)
@@ -142,7 +147,7 @@ export function TabAnamneses({ patientId, clinicId }: Props) {
                     {questions.map((q) => (
                       <div key={q.id}>
                         <p className="text-xs font-medium text-tinta-3 mb-0.5">{q.text}</p>
-                        <p className="text-sm text-tinta">{a.answers[q.id] || '—'}</p>
+                        <p className={destacarResposta(q, a.answers[q.id]) ? 'inline-block px-1.5 rounded text-sm font-medium bg-gengiva-50 text-gengiva-escuro' : 'text-sm text-tinta'}>{a.answers[q.id] || '—'}</p>
                       </div>
                     ))}
                     {a.notes && (
