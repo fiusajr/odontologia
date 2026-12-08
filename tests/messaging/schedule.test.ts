@@ -16,6 +16,7 @@ const configs: Record<MessageType, MessageSetting['config']> = {
   budget: {},
   budget_reminder: { offset_days: [3, 7] },
   care: {},
+  review: {},
 }
 function settings(over: Partial<Record<MessageType, boolean>> = {}): MessageSetting[] {
   return (Object.keys(configs) as MessageType[]).map((type) => ({

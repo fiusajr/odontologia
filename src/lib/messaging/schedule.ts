@@ -50,6 +50,8 @@ export function dedupeKey(
     offsetDays?: number
     budgetId?: string
     linkId?: string
+    /** review: dia local da consulta (AAAA-MM-DD). */
+    reviewKey?: string
   },
 ): string {
   switch (type) {
@@ -66,6 +68,8 @@ export function dedupeKey(
       return `payment_due:${parts.paymentId}:${parts.offsetDays}`
     case 'budget_reminder':
       return `budget_reminder:${parts.budgetId}:${parts.linkId}:${parts.offsetDays}`
+    case 'review':
+      return `review:${parts.patientId}:${parts.reviewKey}`
     case 'budget':
     case 'care':
       throw new Error('envio de orçamento e de cuidados é manual (sem dedupe_key)')
@@ -284,13 +288,19 @@ function planBudgetReminders(c: Ctx): QueueItem[] {
   return out
 }
 
+/** Paciente apto a receber (existe, sem opt-out, com telefone) e o telefone de envio. */
+export function messageTarget(
+  patients: Map<string, PatientRow>,
+  patientId: string,
+): { patient: PatientRow; phone: string } | null {
+  const patient = patients.get(patientId)
+  if (!patient || patient.whatsapp_opt_out) return null
+  const phone = normalizePhone(patient.whatsapp) ?? normalizePhone(patient.phone)
+  return phone ? { patient, phone } : null
+}
+
 export function planMessages(input: PlanInput): QueueItem[] {
-  const target = (patientId: string) => {
-    const patient = input.patients.get(patientId)
-    if (!patient || patient.whatsapp_opt_out) return null
-    const phone = normalizePhone(patient.whatsapp) ?? normalizePhone(patient.phone)
-    return phone ? { patient, phone } : null
-  }
+  const target = (patientId: string) => messageTarget(input.patients, patientId)
   const out: QueueItem[] = []
   for (const setting of input.settings) {
     if (!setting.enabled) continue
@@ -316,6 +326,8 @@ export function planMessages(input: PlanInput): QueueItem[] {
       case 'budget':
       case 'care':
         break // envio manual: nunca planejado pela rotina
+      case 'review':
+        break // planejado à parte no ciclo (planejarAvaliacoes), que cria a avaliação junto
     }
   }
   return out

@@ -3,7 +3,14 @@ import type { WhatsAppProvider } from '@/lib/whatsapp/provider'
 import { normalizeMessagingConfig } from './config'
 import { fetchAll, loadPlanInput } from './cycleData'
 import { createSupabaseQueueRepo } from './repo'
-import { planMessages, staleReason, type PlanInput } from './schedule'
+import { messageTarget, planMessages, staleReason, type PlanInput } from './schedule'
+import { buildContext, renderTemplate } from './templates'
+import { windowStartToday } from './window'
+import { newToken } from '@/lib/orcamentos/links'
+import { DIAS_VALIDADE, MESES_INTERVALO, escolherCandidatos, janelaConsultas, modeloValido } from '@/lib/avaliacao/regras'
+import {
+  apagarAvaliacao, avaliacaoUrl, consultasConcluidas, inserirAvaliacao, pedidosDesde, statusDasMensagens,
+} from '@/lib/avaliacao/repo'
 import { garantirLinkPortal, portalUrl } from '@/lib/portal/links'
 import { normalizePortalConfig } from '@/lib/portal/config'
 import { situacaoFicha } from '@/lib/portal/ficha/regra'
@@ -168,6 +175,121 @@ export async function carregarFichasPendentes(
   }
 }
 
+const DAY_MS = 86_400_000
+
+/**
+ * Pedido de avaliação: para cada consulta concluída nos últimos dias (regras em avaliacao/regras), cria a
+ * linha de appointment_reviews (com token) e a mensagem 'review' com o link /a/<token>. Só com a
+ * configuração 'review' ligada e o modelo com {avaliacao}. Devolve quantas mensagens entraram na fila.
+ * Nunca derruba o ciclo: falha de leitura devolve 0; falha num candidato pula só ele (loga só a mensagem de erro).
+ */
+export async function planejarAvaliacoes(
+  admin: SupabaseClient,
+  clinicId: string,
+  input: PlanInput,
+  now: Date,
+  gerarToken: () => string,
+): Promise<number> {
+  const setting = input.settings.find((s) => s.type === 'review')
+  if (!setting?.enabled || !modeloValido(setting.template)) return 0
+  const tz = input.cfg.timezone
+
+  let consultas: Awaited<ReturnType<typeof consultasConcluidas>>
+  let anteriores: { patient_id: string; created_at: string; answered_at: string | null; enviada: boolean }[]
+  try {
+    const { inicio, fim } = janelaConsultas(now, tz)
+    consultas = await consultasConcluidas(admin, clinicId, inicio, fim)
+    if (!consultas.length) return 0
+    const desde = new Date(now.getTime())
+    desde.setUTCMonth(desde.getUTCMonth() - MESES_INTERVALO)
+    desde.setTime(desde.getTime() - DIAS_VALIDADE * DAY_MS)
+    const pedidos = await pedidosDesde(admin, clinicId, desde)
+    const status = await statusDasMensagens(admin, clinicId, pedidos.map((p) => p.dedupe_key))
+    anteriores = pedidos.map((p) => ({
+      patient_id: p.patient_id,
+      created_at: p.created_at,
+      answered_at: p.answered_at,
+      enviada: status.get(p.dedupe_key) === 'sent',
+    }))
+  } catch (err) {
+    console.error('[cron] avaliacao', clinicId, errorMessage(err))
+    return 0
+  }
+
+  const porId = new Map(consultas.map((c) => [c.id, c]))
+  const expiresAt = new Date(now.getTime() + DIAS_VALIDADE * DAY_MS).toISOString()
+  const scheduledFor = windowStartToday(now, input.cfg).toISOString()
+  let planned = 0
+  for (const cand of escolherCandidatos(consultas, anteriores, now, tz)) {
+    const t = messageTarget(input.patients, cand.patientId)
+    if (!t) continue
+    let reviewId: string | null = null
+    try {
+      const token = gerarToken()
+      reviewId = await inserirAvaliacao(admin, {
+        clinic_id: clinicId,
+        patient_id: cand.patientId,
+        appointment_id: cand.appointmentId,
+        appointment_date: cand.dia,
+        professional_id: cand.professionalId,
+        dedupe_key: cand.dedupeKey,
+        token,
+        expires_at: expiresAt,
+      })
+      if (!reviewId) continue // dedupe_key repetida: já pedido para este dia
+
+      const consulta = porId.get(cand.appointmentId)
+      const body = renderTemplate(setting.template, buildContext({
+        patient: t.patient,
+        clinicName: input.clinicName,
+        tz,
+        appointment: consulta && {
+          id: consulta.id,
+          patient_id: consulta.patient_id,
+          professional_name: consulta.professional_name,
+          start_time: consulta.start_time,
+          status: 'completed',
+        },
+        avaliacao: avaliacaoUrl(token),
+      }))
+      const { data, error } = await admin
+        .from('messages')
+        .upsert({
+          clinic_id: clinicId,
+          patient_id: cand.patientId,
+          appointment_id: cand.appointmentId,
+          payment_id: null,
+          budget_id: null,
+          type: 'review',
+          phone: t.phone,
+          body,
+          scheduled_for: scheduledFor,
+          expires_at: expiresAt,
+          dedupe_key: cand.dedupeKey,
+          direction: 'out',
+          status: 'queued',
+          attempts: 0,
+        }, { onConflict: 'clinic_id,dedupe_key', ignoreDuplicates: true })
+        .select('id')
+      check(error)
+      // Sem linha devolvida: já havia mensagem com essa chave (de outro token); a avaliação nova sobraria sem link.
+      if (!data?.length) throw new Error('mensagem de avaliação já existia')
+      reviewId = null
+      planned++
+    } catch (err) {
+      console.error('[cron] avaliacao', clinicId, errorMessage(err))
+      if (reviewId) {
+        try {
+          await apagarAvaliacao(admin, clinicId, reviewId)
+        } catch (e) {
+          console.error('[cron] avaliacao', clinicId, errorMessage(e))
+        }
+      }
+    }
+  }
+  return planned
+}
+
 /** Cancela itens 'queued' que deixaram de fazer sentido. Retorna quantos foram cancelados. */
 async function cancelStale(
   admin: SupabaseClient,
@@ -296,9 +418,10 @@ async function prepareClinic(admin: SupabaseClient, conn: Conn, now: Date): Prom
       .upsert(rows, { onConflict: 'clinic_id,dedupe_key', ignoreDuplicates: true })
     check(error)
   }
+  const avaliacoes = await planejarAvaliacoes(admin, clinicId, input, now, newToken)
 
   const cancelled = await cancelStale(admin, clinicId, now, input.patients)
-  return { cfg, planned: items.length, cancelled }
+  return { cfg, planned: items.length + avaliacoes, cancelled }
 }
 
 /** Fase 2: envia a fila da clínica até o prazo compartilhado. */

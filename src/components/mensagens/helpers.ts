@@ -8,6 +8,7 @@ export const PAGE_SIZE = 50
 /** Variáveis que o editor oferece como atalho para cada tipo. */
 export function variablesFor(type: MessageType, all: readonly string[]): string[] {
   return all.filter((v) => {
+    if (v === 'avaliacao') return type === 'review'
     if (v === 'portal') return type === 'confirmation' || type === 'reminder' || type === 'care'
     return v !== 'link' || type === 'charge' || type === 'payment_due' || type === 'budget' || type === 'budget_reminder' || type === 'care'
   })
@@ -24,7 +25,7 @@ export function resolveTz(tz: unknown): string {
   }
 }
 
-export const SETTING_ORDER: MessageType[] = ['confirmation', 'reminder', 'recall', 'birthday', 'charge', 'payment_due', 'budget_reminder', 'budget', 'care']
+export const SETTING_ORDER: MessageType[] = ['confirmation', 'reminder', 'recall', 'birthday', 'charge', 'payment_due', 'budget_reminder', 'budget', 'care', 'review']
 
 export const SETTING_META: Record<MessageType, { title: string; description: string }> = {
   confirmation: { title: 'Confirmação de consulta', description: 'Pede ao paciente que confirme ou desmarque a consulta antes do horário.' },
@@ -36,6 +37,7 @@ export const SETTING_META: Record<MessageType, { title: string; description: str
   budget: { title: 'Envio de orçamento', description: 'Texto da mensagem com o link do orçamento.' },
   budget_reminder: { title: 'Lembrete de orçamento', description: 'Avisa o paciente que o orçamento ainda está disponível.' },
   care: { title: 'Cuidados após o procedimento', description: 'Mensagem com o link do portal quando a clínica envia os cuidados.' },
+  review: { title: 'Avaliação após a consulta', description: 'No dia seguinte à consulta concluída, pede uma nota de 1 a 5. No máximo uma vez a cada 3 meses por paciente.' },
 }
 
 export const KIND_LABELS: Record<MessageKind, string> = {
@@ -48,6 +50,7 @@ export const KIND_LABELS: Record<MessageKind, string> = {
   budget: 'Orçamento',
   budget_reminder: 'Lembrete de orçamento',
   care: 'Cuidados',
+  review: 'Avaliação',
   manual: 'Manual',
   auto_reply: 'Resposta automática',
   incoming: 'Recebida',
@@ -156,6 +159,7 @@ export function validateConfig(type: MessageType, form: ConfigForm): ConfigResul
     case 'birthday':
     case 'budget':
     case 'care':
+    case 'review':
       return { ok: true, config: {} }
     case 'budget_reminder': {
       const nums = form.days.map((d) => parseIntInRange(d, 1, 60))
@@ -201,6 +205,7 @@ export function buildPreviewContext(clinicName: string, tz: string = DEFAULT_TZ,
     tz,
     appointment: { id: 'preview', patient_id: 'preview', professional_name: 'Dra. Ana Ferreira', start_time: start.toISOString(), status: 'scheduled' },
     portal: 'https://exemplo.com.br/p/abc123',
+    avaliacao: 'https://exemplo/a/abc123',
     payment: { id: 'preview', patient_id: 'preview', amount: 150, due_date: addDaysYmd(today, -3), status: 'pending', invoice_url: 'https://pagamento.exemplo/abc123', provider_state: 'active' },
   })
 }
