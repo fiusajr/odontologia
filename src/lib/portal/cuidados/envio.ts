@@ -88,12 +88,21 @@ export async function enviarCuidado(
     return { status: 200, body: { resultado: 'sem_acesso', titulo: guia.titulo, corpo: guia.corpo } }
   }
 
+  // Aviso e automático não repetem: pendência de voz depois do envio por Tratamentos, dois avisos
+  // na fila ou nova tentativa após erro já gravado. Só o manual reenvia de propósito.
+  let treatmentIds = input.treatmentIds
+  if (input.via !== 'manual' && treatmentIds.length > 0) {
+    const ja = await deps.jaEnviados(clinicId, guia.id, treatmentIds)
+    treatmentIds = treatmentIds.filter((id) => !ja.has(id))
+    if (treatmentIds.length === 0) return { status: 200, body: { resultado: 'enviado' } }
+  }
+
   // Grava antes de enviar: o portal não perde o que a clínica quis entregar.
   await deps.gravarEnvio({
     clinic_id: clinicId,
     patient_id: patientId,
     guide_id: guia.id,
-    treatment_ids: input.treatmentIds,
+    treatment_ids: treatmentIds,
     titulo: guia.titulo,
     corpo: guia.corpo,
     via: input.via,
@@ -165,11 +174,17 @@ export async function processarConcluidos(
 
   const enviados: (SugestaoCuidado & ResultadoEnvio)[] = []
   for (const s of sugestoes) {
-    const r = await enviarCuidado(
-      { clinicId, patientId: s.patient_id, guideId: s.guide_id, treatmentIds: s.treatment_ids, via: 'automatico', actorId: null },
-      deps,
-    )
-    if (r.status === 200) enviados.push({ ...s, ...(r.body as ResultadoEnvio) })
+    // Um guia que falha não derruba os outros. Fica fora da lista: não dá para dizer se a linha foi
+    // gravada, e nenhum resultado existente descreve isso sem mentir.
+    try {
+      const r = await enviarCuidado(
+        { clinicId, patientId: s.patient_id, guideId: s.guide_id, treatmentIds: s.treatment_ids, via: 'automatico', actorId: null },
+        deps,
+      )
+      if (r.status === 200) enviados.push({ ...s, ...(r.body as ResultadoEnvio) })
+    } catch (e) {
+      console.error('[portal/cuidados] envio automático falhou:', s.guide_id, (e as Error).message)
+    }
   }
   return { status: 200, body: { modo: 'automatico', enviados } }
 }

@@ -136,6 +136,31 @@ describe('enviarCuidado', () => {
     expect(r.status).toBe(404)
     expect(deps.gravarEnvio).not.toHaveBeenCalled()
   })
+
+  it('aviso já coberto → enviado, sem gravar nem mandar de novo', async () => {
+    const { deps } = depsFalsas({ jaEnviados: vi.fn(async () => new Set([T1])) })
+    const r = await enviarCuidado(envio, deps)
+    expect(deps.jaEnviados).toHaveBeenCalledWith('c1', 'g-ext', [T1])
+    expect(r).toEqual({ status: 200, body: { resultado: 'enviado' } })
+    expect(deps.gravarEnvio).not.toHaveBeenCalled()
+    expect(deps.mandarWhatsApp).not.toHaveBeenCalled()
+  })
+
+  it('automático em parte coberto → grava só os que faltam', async () => {
+    const { deps, linhas } = depsFalsas({ jaEnviados: vi.fn(async () => new Set([T1])) })
+    const r = await enviarCuidado({ ...envio, treatmentIds: [T1, T2], via: 'automatico', actorId: null }, deps)
+    expect(r).toEqual({ status: 200, body: { resultado: 'enviado' } })
+    expect(linhas).toEqual([expect.objectContaining({ treatment_ids: [T2], via: 'automatico' })])
+    expect(deps.mandarWhatsApp).toHaveBeenCalledTimes(1)
+  })
+
+  it('manual reenvia mesmo já coberto', async () => {
+    const { deps, linhas } = depsFalsas({ jaEnviados: vi.fn(async () => new Set([T1])) })
+    const r = await enviarCuidado({ ...envio, via: 'manual' }, deps)
+    expect(r).toEqual({ status: 200, body: { resultado: 'enviado' } })
+    expect(linhas).toEqual([expect.objectContaining({ treatment_ids: [T1], via: 'manual' })])
+    expect(deps.mandarWhatsApp).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('processarConcluidos', () => {
@@ -219,6 +244,37 @@ describe('processarConcluidos', () => {
         resultado: 'enviado',
       }],
     })
+  })
+
+  it('modo automático: falha num guia não impede os outros', async () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { deps, linhas } = depsFalsas({
+      tratamentosConcluidos: vi.fn(async () => [
+        { id: T1, patient_id: 'p1', procedure: 'Extração do 38' },
+        { id: T3, patient_id: 'p1', procedure: 'Implante do 36' },
+      ]),
+      portalAtivo: vi.fn(async () => ({
+        ligado: true, automatico: true, clinicaNome: 'Clínica Sorriso', tz: 'America/Sao_Paulo',
+        modeloCare: { enabled: true, template: '' },
+      })),
+    })
+    const gravar = deps.gravarEnvio
+    deps.gravarEnvio = vi.fn(async (row: Linha) => {
+      if (row.guide_id === 'g-ext') throw new Error('banco fora')
+      await gravar(row)
+    })
+    const r = await processarConcluidos(pedido, deps)
+    expect(r.status).toBe(200)
+    expect(linhas).toEqual([expect.objectContaining({ guide_id: 'g-imp', treatment_ids: [T3] })])
+    expect(r.body).toEqual({
+      modo: 'automatico',
+      enviados: [{
+        patient_id: 'p1', paciente_nome: 'Maria', guide_id: 'g-imp', titulo: 'Implante', treatment_ids: [T3],
+        resultado: 'enviado',
+      }],
+    })
+    expect(erro).toHaveBeenCalled()
+    erro.mockRestore()
   })
 
   it('treatment_ids inválido → 422', async () => {
