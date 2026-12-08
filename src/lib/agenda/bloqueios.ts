@@ -1,6 +1,6 @@
 import type { Appointment } from '@/types'
 import type { Ocupado } from '@/lib/agente/agendamento/horarios'
-import { zonedDateTime } from '@/lib/messaging/time'
+import { formatDataLonga, formatHora, todayYmd, zonedDateTime } from '@/lib/messaging/time'
 
 export type MotivoBloqueio = 'ferias' | 'ausencia' | 'evento' | 'outro'
 
@@ -115,4 +115,49 @@ export function ocupadosDosBloqueios(
 export function rotuloBloqueio(b: Bloqueio, nomeProfissional: (id: string) => string): string {
   const quem = b.professional_id === null ? 'Clínica' : nomeProfissional(b.professional_id)
   return `${MOTIVOS_BLOQUEIO[b.reason]} · ${quem}`
+}
+
+/** Dia civil (yyyy-MM-dd) e hora (HH:mm) do instante no fuso; o fim de um bloqueio é exclusivo. */
+function diaEHora(iso: string, tz: string, fim = false): { ymd: string; hora: string } {
+  const d = new Date(new Date(iso).getTime() - (fim ? 1 : 0))
+  return { ymd: todayYmd(d, tz), hora: formatHora(new Date(iso), tz) }
+}
+
+/** Formulário preenchido com um bloqueio salvo (para editar). Dia todo: "até" é o último dia, não o seguinte. */
+export function formDoBloqueio(b: Bloqueio, tz: string): FormBloqueio {
+  const ini = diaEHora(b.start_time, tz)
+  if (b.all_day) {
+    return {
+      professionalId: b.professional_id,
+      de: ini.ymd,
+      ate: diaEHora(b.end_time, tz, true).ymd,
+      diaTodo: true,
+      horaInicio: '08:00',
+      horaFim: '18:00',
+    }
+  }
+  const fim = diaEHora(b.end_time, tz)
+  return {
+    professionalId: b.professional_id,
+    de: ini.ymd,
+    ate: fim.ymd,
+    diaTodo: false,
+    horaInicio: ini.hora,
+    horaFim: fim.hora,
+  }
+}
+
+/** "12/01/2027 a 26/01/2027", "12/01/2027, dia todo", "12/01/2027, 08:00 às 12:00" ou "12/01/2027 08:00 a 13/01/2027 12:00". */
+export function textoPeriodoBloqueio(b: Pick<Bloqueio, 'start_time' | 'end_time' | 'all_day'>, tz: string): string {
+  const ini = diaEHora(b.start_time, tz)
+  if (b.all_day) {
+    const ultimo = diaEHora(b.end_time, tz, true).ymd
+    return ultimo === ini.ymd
+      ? `${formatDataLonga(ini.ymd)}, dia todo`
+      : `${formatDataLonga(ini.ymd)} a ${formatDataLonga(ultimo)}`
+  }
+  const fim = diaEHora(b.end_time, tz)
+  return fim.ymd === ini.ymd
+    ? `${formatDataLonga(ini.ymd)}, ${ini.hora} às ${fim.hora}`
+    : `${formatDataLonga(ini.ymd)} ${ini.hora} a ${formatDataLonga(fim.ymd)} ${fim.hora}`
 }

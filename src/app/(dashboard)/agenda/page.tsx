@@ -4,7 +4,7 @@ import { SELECT_CONSULTA } from '@/lib/agenda/consulta-select'
 import { Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal, X, PanelRightClose, PanelRightOpen, MessageCircleOff } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal, X, PanelRightClose, PanelRightOpen, MessageCircleOff, CalendarOff } from 'lucide-react'
 import { format, addWeeks, subWeeks, addDays, subDays, addMonths, subMonths, startOfWeek, startOfDay } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { createClient } from '@/lib/supabase/client'
@@ -20,6 +20,8 @@ import { useAbrirNaAgenda, useFiltroEtiqueta } from '@/components/agenda/useFilt
 import { ModalNovaConsulta } from '@/components/agenda/ModalNovaConsulta'
 import { PopoverConsulta } from '@/components/agenda/PopoverConsulta'
 import { ModalEditarConsulta } from '@/components/agenda/ModalEditarConsulta'
+import { ModalBloqueio } from '@/components/agenda/ModalBloqueio'
+import { PopoverBloqueio } from '@/components/agenda/PopoverBloqueio'
 import { ModalEvolucao } from '@/components/agenda/ModalEvolucao'
 import { ModalSaida } from '@/components/atendimento/ModalSaida'
 import { AvisoDesfazer } from '@/components/atendimento/AvisoDesfazer'
@@ -32,6 +34,7 @@ import { formatHora, todayYmd } from '@/lib/messaging/time'
 import { carregarEtiquetas } from '@/lib/agenda/etiquetas-dados'
 import { etiquetasDaConsulta, filtrarPorEtiqueta, type Etiqueta } from '@/lib/agenda/etiquetas'
 import { aplicarCarga, ESTADO_AGENDA_INICIAL, type EstadoAgenda } from '@/lib/agenda/estado-agenda'
+import { bloqueioNoHorario, bloqueiosVisiveis, rotuloBloqueio, type Bloqueio } from '@/lib/agenda/bloqueios'
 import type { Appointment, Professional, Patient, InsurancePlan } from '@/types'
 import { cn } from '@/lib/utils'
 
@@ -122,6 +125,26 @@ async function carregarConsultas(clinicId: string, janela: Janela): Promise<Appo
   return [...new Map([...daJanela, ...deHoje, ...desmarcadas].map((a) => [a.id, a])).values()]
 }
 
+/** Bloqueios que tocam a janela. Opcional como as desmarcações: falha (ex.: SQL ainda não rodado) vira lista vazia. */
+async function carregarBloqueios(clinicId: string, janela: Janela): Promise<Bloqueio[]> {
+  try {
+    return await lerTudo<Bloqueio>((de, ate) =>
+      createClient()
+        .from('agenda_blocks')
+        .select('*')
+        .eq('clinic_id', clinicId)
+        .lt('start_time', janela.ate.toISOString())
+        .gt('end_time', janela.de.toISOString())
+        .order('start_time')
+        .order('id')
+        .range(de, ate),
+    )
+  } catch (e) {
+    console.error('[agenda] erro ao carregar bloqueios:', e)
+    return []
+  }
+}
+
 export default function AgendaPage() {
   return (
     <Suspense fallback={null}>
@@ -178,6 +201,11 @@ function AgendaConteudo() {
   const alternarPainelAgenda = () => setSidebarCollapsed((v) => !v)
   const [popover, setPopover] = useState<{ apt: Appointment; rect: DOMRect } | null>(null)
   const [editingApt, setEditingApt] = useState<Appointment | null>(null)
+  const [bloqueios, setBloqueios] = useState<Bloqueio[]>([])
+  // Faixa de bloqueio clicada: o horário fica guardado para "Marcar consulta mesmo assim".
+  const [popBloqueio, setPopBloqueio] = useState<{ bloqueio: Bloqueio; date: Date; hour: string; rect: DOMRect } | null>(null)
+  // Formulário do bloqueio: novo (sem `inicial`) ou edição.
+  const [modalBloqueio, setModalBloqueio] = useState<{ inicial?: Bloqueio } | null>(null)
   function abrirNovaConsulta(o: { date?: Date; hour?: string; patientId?: string; professionalId?: string; notes?: string } = {}) {
     setModalDate(o.date)
     setModalHour(o.hour)
@@ -210,6 +238,8 @@ function AgendaConteudo() {
   const openPopover = useCallback((apt: Appointment, rect: DOMRect) => {
     setPopover({ apt, rect })
   }, [])
+  // Estável: o popover do bloqueio reinstala os ouvintes de clique fora/Esc quando muda.
+  const fecharPopBloqueio = useCallback(() => setPopBloqueio(null), [])
 
   async function gravarConsulta(id: string, patch: Partial<Appointment>): Promise<boolean> {
     setErroFluxo('')
@@ -367,11 +397,12 @@ function AgendaConteudo() {
   useEffect(() => {
     if (!clinicId) return
     let ativo = true
-    carregarConsultas(clinicId, janela).then(
-      (lista) => {
+    Promise.all([carregarConsultas(clinicId, janela), carregarBloqueios(clinicId, janela)]).then(
+      ([lista, listaBloqueios]) => {
         if (!ativo) return
         // Recarga do mesmo período (ações do card) não recria o calendário: a rolagem fica onde estava.
         setAgendaState(prev => aplicarCarga(prev, lista, chaveJanela))
+        setBloqueios(listaBloqueios)
         setCargaConsultas({ chave: chaveJanela, erro: false })
       },
       (e) => {
@@ -412,6 +443,35 @@ function AgendaConteudo() {
   }, [filteredAppointments, view, currentDate])
   const { indicators, cancelNotices, tz: clinicTz } = useWhatsAppStatus(visibleAppointments, appointments)
 
+  // Faixas de bloqueio do calendário: do profissional filtrado (e as da clínica toda), com o rótulo.
+  const nomeProfissional = useCallback(
+    (id: string) => professionals.find((p) => p.id === id)?.name ?? 'Profissional',
+    [professionals],
+  )
+  const bloqueiosCalendario = useMemo(
+    () => bloqueiosVisiveis(bloqueios, selectedProfessional?.id ?? null)
+      .map((bloqueio) => ({ bloqueio, rotulo: rotuloBloqueio(bloqueio, nomeProfissional) })),
+    [bloqueios, selectedProfessional, nomeProfissional],
+  )
+
+  // Clique na grade: em cima de um bloqueio abre o popover dele; senão, a Nova consulta (quem pode marcar).
+  function cliqueNaGrade(date: Date, hour: string, rect: DOMRect) {
+    const bloqueio = bloqueioNoHorario(bloqueios, selectedProfessional?.id ?? null, date, new Date(date.getTime() + 15 * 60_000))
+    if (bloqueio) setPopBloqueio({ bloqueio, date, hour, rect })
+    else if (editarAgenda) abrirNovaConsulta({ date, hour })
+  }
+
+  async function excluirBloqueio(b: Bloqueio) {
+    const { error } = await createClient().from('agenda_blocks').delete().eq('id', b.id)
+    setPopBloqueio(null)
+    if (error) {
+      console.error('[agenda] erro ao excluir bloqueio:', error)
+      setErroFluxo('Não foi possível excluir o bloqueio. Tente de novo.')
+      return
+    }
+    recarregar()
+  }
+
   // Painel do dia: só hoje e do profissional selecionado; o relógio atualiza o "há N min" a cada minuto.
   const agora = useAgora()
   const hojeYmd = todayYmd(agora, clinicTz)
@@ -433,10 +493,11 @@ function AgendaConteudo() {
       if (document.visibilityState === 'hidden') { saiuEm = Date.now(); return }
       if (saiuEm == null || Date.now() - saiuEm < 30_000) return
       saiuEm = null
-      carregarConsultas(clinicId, janelaRef.current).then(
-        (lista) => {
+      Promise.all([carregarConsultas(clinicId, janelaRef.current), carregarBloqueios(clinicId, janelaRef.current)]).then(
+        ([lista, listaBloqueios]) => {
           if (!ativo) return
           setAgendaState(prev => ({ ...prev, appointments: lista }))
+          setBloqueios(listaBloqueios)
           setMarcasKey((k) => k + 1)
         },
         (e) => console.error('[agenda] erro ao atualizar consultas ao voltar para a aba:', e),
@@ -673,6 +734,18 @@ function AgendaConteudo() {
               </button>
             )}
 
+            {editarAgenda && (
+              <button
+                onClick={() => setModalBloqueio({})}
+                aria-label="Bloquear agenda"
+                title="Bloquear agenda"
+                className="flex items-center gap-1.5 h-10 px-3 md:px-4 bg-white text-tinta rounded-[10px] text-sm font-semibold ring-1 ring-inset ring-linha hover:ring-petroleo/40 transition-colors shrink-0"
+              >
+                <CalendarOff className="w-4 h-4" />
+                <span className="hidden lg:inline">Bloquear agenda</span>
+              </button>
+            )}
+
             {/* Celular: abre o painel (sala de espera, confirmar, profissionais, calendário) */}
             <button
               ref={setBotaoPainelCelular}
@@ -840,10 +913,11 @@ function AgendaConteudo() {
               appointments={filteredAppointments}
               indicators={indicators}
               pagamentos={pagamentos}
-              onDateClick={(date, hour) => { if (editarAgenda) abrirNovaConsulta({ date, hour }) }}
+              onDateClick={cliqueNaGrade}
               onEventClick={openPopover}
               podeMarcar={editarAgenda}
               etiquetasPorId={etiquetasPorId}
+              bloqueios={bloqueiosCalendario}
             />
           </div>
         </div>
@@ -942,6 +1016,33 @@ function AgendaConteudo() {
           whatsapp={indicators.get(popover.apt.id)}
           pagamento={pagamentos.get(popover.apt.id)}
           etiquetas={etiquetasDaConsulta(popover.apt, etiquetasPorId)}
+        />
+      )}
+
+      {popBloqueio && (
+        <PopoverBloqueio
+          key={popBloqueio.bloqueio.id}
+          bloqueio={popBloqueio.bloqueio}
+          rotulo={rotuloBloqueio(popBloqueio.bloqueio, nomeProfissional)}
+          timezone={clinicTz}
+          anchorRect={popBloqueio.rect}
+          podeEditar={editarAgenda}
+          onEditar={() => { setModalBloqueio({ inicial: popBloqueio.bloqueio }); setPopBloqueio(null) }}
+          onExcluir={() => excluirBloqueio(popBloqueio.bloqueio)}
+          onMarcarMesmoAssim={() => { setPopBloqueio(null); abrirNovaConsulta({ date: popBloqueio.date, hour: popBloqueio.hour }) }}
+          onFechar={fecharPopBloqueio}
+        />
+      )}
+
+      {modalBloqueio && clinicId && editarAgenda && (
+        <ModalBloqueio
+          clinicId={clinicId}
+          timezone={clinicTz}
+          profissionais={professionals}
+          inicial={modalBloqueio.inicial}
+          padrao={{ professionalId: selectedProfessional?.id ?? null, data: hojeYmd }}
+          onSalvo={() => { setModalBloqueio(null); recarregar() }}
+          onFechar={() => setModalBloqueio(null)}
         />
       )}
 
