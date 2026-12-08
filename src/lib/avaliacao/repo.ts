@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAll } from '@/lib/messaging/cycleData'
-import type { ConsultaConcluida } from './regras'
+import { googleUrlValida, NOTA_BAIXA_MAX, type ConsultaConcluida } from './regras'
+import type { AvaliacaoDeps } from './publico'
 
 /** dedupe_keys por .in() (vão na URL do PostgREST). */
 const IN_CHUNK = 200
@@ -106,4 +107,80 @@ export async function inserirAvaliacao(admin: SupabaseClient, linha: NovaAvaliac
 export async function apagarAvaliacao(admin: SupabaseClient, clinicId: string, id: string): Promise<void> {
   const { error } = await admin.from('appointment_reviews').delete().eq('id', id).eq('clinic_id', clinicId)
   check(error)
+}
+
+type LinhaPublica = {
+  id: string
+  clinic_id: string
+  rating: number | null
+  comment: string | null
+  expires_at: string
+  clinics: { name: string | null } | { name: string | null }[] | null
+}
+
+/** Deps da página pública /a/[token] (service role; cada update é por id e condicionado). */
+export function createAvaliacaoDeps(admin: SupabaseClient): AvaliacaoDeps {
+  return {
+    async buscar(token, agora) {
+      const { data, error } = await admin
+        .from('appointment_reviews')
+        .select('id, clinic_id, rating, comment, expires_at, clinics(name)')
+        .eq('token', token)
+        .maybeSingle()
+      check(error)
+      if (!data) return null
+      const r = data as LinhaPublica
+      const { data: ms, error: e2 } = await admin
+        .from('message_settings')
+        .select('config')
+        .eq('clinic_id', r.clinic_id)
+        .eq('type', 'review')
+        .maybeSingle()
+      check(e2)
+      const url = (ms as { config: { google_url?: unknown } | null } | null)?.config?.google_url
+      const clinica = Array.isArray(r.clinics) ? r.clinics[0] : r.clinics
+      return {
+        id: r.id,
+        clinicaNome: clinica?.name ?? '',
+        googleUrl: googleUrlValida(url) ? url : null,
+        rating: r.rating,
+        comment: r.comment,
+        expirada: new Date(r.expires_at).getTime() <= agora.getTime(),
+      }
+    },
+
+    async gravarNota(id, nota, agora) {
+      const quando = agora.toISOString()
+      const { data, error } = await admin
+        .from('appointment_reviews')
+        .update({ rating: nota, answered_at: quando })
+        .eq('id', id)
+        .is('rating', null)
+        .gt('expires_at', quando)
+        .select('id')
+      check(error)
+      return (data ?? []).length > 0
+    },
+
+    async gravarComentario(id, texto) {
+      const { data, error } = await admin
+        .from('appointment_reviews')
+        .update({ comment: texto })
+        .eq('id', id)
+        .is('comment', null)
+        .lte('rating', NOTA_BAIXA_MAX)
+        .select('id')
+      check(error)
+      return (data ?? []).length > 0
+    },
+
+    async registrarGoogle(id, agora) {
+      const { error } = await admin
+        .from('appointment_reviews')
+        .update({ google_clicked_at: agora.toISOString() })
+        .eq('id', id)
+        .is('google_clicked_at', null)
+      check(error)
+    },
+  }
 }
