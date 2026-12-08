@@ -169,7 +169,10 @@ async function cancelStale(
       const chunk = ids.slice(i, i + 200)
       const { data, error: upErr } = await admin
         .from('messages')
-        .update({ status: 'cancelled', error: reason })
+        // block_notice: solta a chave para a rotina poder replanejar se o aviso for desfeito
+        .update(reason === 'block_notice'
+          ? { status: 'cancelled', error: reason, dedupe_key: null }
+          : { status: 'cancelled', error: reason })
         .in('id', chunk)
         .eq('status', 'queued')
         .select('id')
