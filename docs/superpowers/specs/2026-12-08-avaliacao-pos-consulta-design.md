@@ -78,7 +78,8 @@ Para cada clínica com o tipo `review` ligado e WhatsApp configurado, valem as r
 ### 6.3 Página pública `/a/[token]`
 
 - **Sem login e sem `index`** (`robots: noindex`).
-- **Token não encontrado, expirado ou já respondido:** a página mostra "Este link de avaliação não está mais disponível" e, se já respondido, "Obrigado pela sua avaliação!".
+- **Token não encontrado ou expirado:** a página mostra "Este link de avaliação não está mais disponível" (e, se já respondido, também "Obrigado pela sua avaliação!").
+- **Já respondido e ainda válido:** "Obrigado pela sua avaliação!" e, se a clínica tiver link do Google, o botão "Avaliar no Google" (para quem fechou a página antes de tocar).
 - **Passo 1:** nome da clínica, "Como foi sua consulta?" e 5 estrelas grandes.
 - **Passo 2, nota de 1 a 3:**
   - "Sentimos muito. Conte o que aconteceu — a clínica vai entrar em contato." O campo de texto é opcional, com até 2000 caracteres, e o botão é "Enviar".
@@ -102,7 +103,7 @@ Para cada clínica com o tipo `review` ligado e WhatsApp configurado, valem as r
   - Ajuda curta: "No Perfil da Empresa no Google, toque em 'Pedir avaliações' e copie o link."
   - Sem link: o aviso do §2.5.
 - **Tela "Avaliações"** (`/avaliacoes`, no menu dentro de **Relatórios**):
-  - **Resumo do mês corrente:** nota média, número de respostas, taxa de resposta (respondidas ÷ pedidas), quantos tocaram em "Avaliar no Google" e quantos estão "Para retornar".
+  - **Resumo do mês escolhido:** nota média, número de respostas, taxa de resposta (respondidas ÷ pedidas) e quantos tocaram em "Avaliar no Google". "Para retornar" conta todas as notas de 1 a 3 ainda não resolvidas, de qualquer mês, para que nenhuma reclamação some na virada do mês.
   - **Filtro:** "Para retornar" (notas de 1 a 3 sem `resolved_at`, o padrão quando houver alguma), "Todas" e por período.
   - **Lista:** data da consulta, paciente (o nome leva à ficha), dentista, nota em estrelas, comentário e situação. Notas de 1 a 3 ainda não resolvidas mostram o botão **"Marcar como resolvida"**, que grava `resolved_at` e `resolved_by`, e um atalho para o WhatsApp do paciente (o mesmo `wa.me` usado em outros lugares).
 - **Permissões:**
