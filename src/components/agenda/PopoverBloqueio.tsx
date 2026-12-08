@@ -5,7 +5,7 @@ import { CalendarOff, CalendarPlus, Edit2, FileText, Send, Trash2, X } from 'luc
 import { createClient } from '@/lib/supabase/client'
 import { topoDentroDaJanela } from '@/lib/ui/posicaoMenu'
 import { MOTIVOS_BLOQUEIO, textoPeriodoBloqueio, type Bloqueio } from '@/lib/agenda/bloqueios'
-import { quandoConsulta } from '@/lib/agenda/avisoCliente'
+import { AVISO_WHATSAPP_DESCONECTADO, quandoConsulta } from '@/lib/agenda/avisoCliente'
 
 interface PopoverBloqueioProps {
   bloqueio: Bloqueio
@@ -17,6 +17,8 @@ interface PopoverBloqueioProps {
   anchorRect?: DOMRect
   /** Sem escrita na agenda, o popover só mostra os dados. */
   podeEditar: boolean
+  /** false = WhatsApp desconectado: "Avisar pacientes pendentes" fica desligado, com o motivo. */
+  whatsappConectado?: boolean | null
   onEditar: () => void
   /** Abre o formulário do bloqueio com a lista dos afetados ainda não avisados. */
   onAvisarPendentes: () => void
@@ -30,7 +32,7 @@ const POP_W = 300
 const MARGEM = 10
 
 export function PopoverBloqueio({
-  bloqueio, rotulo, timezone, anchorRect, podeEditar, onEditar, onAvisarPendentes, onExcluir, onMarcarMesmoAssim, onFechar,
+  bloqueio, rotulo, timezone, anchorRect, podeEditar, whatsappConectado, onEditar, onAvisarPendentes, onExcluir, onMarcarMesmoAssim, onFechar,
 }: PopoverBloqueioProps) {
   const popRef = useRef<HTMLDivElement>(null)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
@@ -146,11 +148,16 @@ export function PopoverBloqueio({
             <button
               type="button"
               onClick={onAvisarPendentes}
-              className="w-full flex items-center justify-center gap-1.5 h-9 rounded-lg border border-linha text-sm font-medium text-tinta hover:bg-porcelana transition-colors"
+              disabled={whatsappConectado === false}
+              aria-describedby={whatsappConectado === false ? 'bloqueio-whatsapp-desconectado' : undefined}
+              className="w-full flex items-center justify-center gap-1.5 h-9 rounded-lg border border-linha text-sm font-medium text-tinta hover:bg-porcelana transition-colors disabled:opacity-50 disabled:hover:bg-transparent"
             >
               <Send className="w-3.5 h-3.5" />
               Avisar pacientes pendentes
             </button>
+            {whatsappConectado === false && (
+              <p id="bloqueio-whatsapp-desconectado" className="text-xs text-gengiva-escuro">{AVISO_WHATSAPP_DESCONECTADO}</p>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"

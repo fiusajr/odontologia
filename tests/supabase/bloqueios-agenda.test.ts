@@ -27,6 +27,10 @@ describe.each([ARQUIVO, 'schema.sql'])('%s: bloqueios da agenda', (file) => {
     expect(sql).toContain('ON agenda_blocks (clinic_id, start_time, end_time)')
     expect(sql).toContain('ADD COLUMN IF NOT EXISTS block_id UUID REFERENCES agenda_blocks(id) ON DELETE SET NULL')
     expect(sql).toContain('ADD COLUMN IF NOT EXISTS block_notified_at TIMESTAMPTZ')
+    expect(sql).toContain('ALTER TABLE agenda_blocks ADD COLUMN IF NOT EXISTS notifying_until TIMESTAMPTZ')
+    expect(sql).toContain(
+      'CREATE INDEX IF NOT EXISTS appointments_block_id_idx ON appointments (block_id) WHERE block_id IS NOT NULL',
+    )
   })
 
   it('policies por agenda', () => {

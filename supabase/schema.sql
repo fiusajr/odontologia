@@ -6449,9 +6449,14 @@ CREATE INDEX IF NOT EXISTS agenda_blocks_clinic_period_idx
 
 ALTER TABLE agenda_blocks ENABLE ROW LEVEL SECURITY;
 
+-- Trava do envio de avisos: enquanto estiver no futuro, outro envio para o mesmo bloqueio
+-- é recusado (evita mensagens duplicadas com dois cliques ou duas abas).
+ALTER TABLE agenda_blocks ADD COLUMN IF NOT EXISTS notifying_until TIMESTAMPTZ;
+
 -- Aviso ao paciente: a consulta que caiu num bloqueio guarda qual e quando o paciente foi avisado.
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS block_id UUID REFERENCES agenda_blocks(id) ON DELETE SET NULL;
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS block_notified_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS appointments_block_id_idx ON appointments (block_id) WHERE block_id IS NOT NULL;
 
 -- O profissional do bloqueio tem de ser da mesma clínica.
 -- SECURITY DEFINER: precisa enxergar profissionais de outra clínica para recusá-los.

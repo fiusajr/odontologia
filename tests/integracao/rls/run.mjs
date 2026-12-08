@@ -35,6 +35,8 @@ export const EXCLUIR = ler(path.join(REPO, 'supabase/2026-12-03-excluir-paciente
 export const DOCS = ler(path.join(REPO, 'supabase/2026-12-04-documentos-clinicos.sql'))
 export const ETIQUETAS = ler(path.join(REPO, 'supabase/2026-12-04-etiquetas-consulta.sql'))
 export const PORTAL = ler(path.join(REPO, 'supabase/2026-12-04-portal-paciente.sql'))
+export const VOZ = ler(path.join(REPO, 'supabase/2026-12-03-comando-de-voz.sql'))
+export const BLOQUEIOS = ler(path.join(REPO, 'supabase/2026-12-07-bloqueios-agenda.sql'))
 // Colunas de clinics que o usuário pode alterar (lidas do código, sem importar TS).
 export const COLUNAS_EDITAVEIS = (() => {
   const txt = ler(path.join(REPO, 'src/lib/plataforma/clinica.ts'))
@@ -1532,6 +1534,107 @@ await cenario('Portal do paciente no banco da produção (antigo + cargos, plano
   const clN = (await cadastrar(db, 'por-prod-nova@exemplo.test', { clinica: 'Clínica Nova' })).clinic
   confere('clínica nova no banco da produção depois do portal nasce com {portal} na confirmação e no lembrete',
     (await valor(db, `SELECT count(*)::int FROM message_settings WHERE clinic_id = $1 AND type IN ('confirmation','reminder') AND template LIKE '%{portal}%'`, [clN])) === 2)
+}, { precisaAntigo: true })
+
+// Bloqueios da agenda: trava nas marcações, limpeza do aviso pelos gatilhos, trava do envio e RLS.
+async function verificarBloqueios(db, pre) {
+  const { uid: donoA, clinic: clA } = await cadastrar(db, `${pre}-dono-a@exemplo.test`, { clinica: 'Clínica A' })
+  const { uid: donoB, clinic: clB } = await cadastrar(db, `${pre}-dono-b@exemplo.test`, { clinica: 'Clínica B' })
+  const profA = await valor(db, 'SELECT id FROM professionals WHERE clinic_id = $1 LIMIT 1', [clA])
+  const profA2 = await valor(db, `INSERT INTO professionals (clinic_id, name) VALUES ($1, 'Dra. Dois') RETURNING id`, [clA])
+  const pac = await valor(db, `INSERT INTO patients (clinic_id, name) VALUES ($1, 'Paciente Um') RETURNING id`, [clA])
+  const pac2 = await valor(db, `INSERT INTO patients (clinic_id, name) VALUES ($1, 'Paciente Dois') RETURNING id`, [clA])
+  const D2 = `date_trunc('day', now() + interval '2 days')`
+  const D3 = `date_trunc('day', now() + interval '3 days')`
+  const bloquear = (prof, ini, fim, motivo = 'ferias') => valor(db,
+    `INSERT INTO agenda_blocks (clinic_id, professional_id, start_time, end_time, reason) VALUES ($1, $2, ${ini}, ${fim}, $3) RETURNING id`,
+    [clA, prof, motivo])
+  const zap = (prof, ini, fim) => db.query(`SELECT public.book_whatsapp_appointment($1, $2, $3, ${ini}, ${fim}, 'Consulta') AS id`, [clA, pac2, prof])
+  const voz = (prof, ini, fim) => db.query(`SELECT public.book_voice_appointment($1, $2, $3, ${ini}, ${fim}, NULL) AS id`, [clA, pac2, prof])
+
+  // (a) Marcações: horário bloqueado conta como ocupado; encostar no fim do bloqueio passa.
+  const bl = await bloquear(profA, D2, D3)
+  await esperaErro('WhatsApp/portal dentro do bloqueio do profissional: HORARIO_OCUPADO', zap(profA, `${D2} + interval '14 hours'`, `${D2} + interval '15 hours'`), 'HORARIO_OCUPADO')
+  await esperaErro('voz dentro do bloqueio do profissional: HORARIO_OCUPADO', voz(profA, `${D2} + interval '14 hours'`, `${D2} + interval '15 hours'`), 'HORARIO_OCUPADO')
+  confere('outro profissional no mesmo horário: grava', !!(await zap(profA2, `${D2} + interval '14 hours'`, `${D2} + interval '15 hours'`)).rows[0]?.id)
+  confere('encostando no fim do bloqueio: grava', !!(await zap(profA, D3, `${D3} + interval '1 hour'`)).rows[0]?.id)
+  await bloquear(null, `now() + interval '10 days'`, `now() + interval '11 days'`, 'evento')
+  await esperaErro('bloqueio da clínica toda trava qualquer profissional (WhatsApp)', zap(profA2, `now() + interval '10 days 1 hour'`, `now() + interval '10 days 2 hours'`), 'HORARIO_OCUPADO')
+  await esperaErro('bloqueio da clínica toda trava qualquer profissional (voz)', voz(profA2, `now() + interval '10 days 1 hour'`, `now() + interval '10 days 2 hours'`), 'HORARIO_OCUPADO')
+  await valor(db, `INSERT INTO agenda_blocks (clinic_id, professional_id, start_time, end_time, reason) VALUES ($1, NULL, now() + interval '20 days', now() + interval '21 days', 'evento') RETURNING id`, [clB])
+  confere('bloqueio da clínica B não trava a A', !!(await zap(profA2, `now() + interval '20 days 1 hour'`, `now() + interval '20 days 2 hours'`)).rows[0]?.id)
+
+  // (b)–(d) O aviso some quando deixa de valer.
+  const apt = await valor(db, `INSERT INTO appointments (clinic_id, patient_id, professional_id, start_time, end_time)
+    VALUES ($1, $2, $3, ${D2} + interval '9 hours', ${D2} + interval '10 hours') RETURNING id`, [clA, pac, profA])
+  const carimbar = (b) => db.query('UPDATE appointments SET block_id = $2, block_notified_at = now() WHERE id = $1', [apt, b])
+  const estado = () => um(db, 'SELECT block_id, block_notified_at FROM appointments WHERE id = $1', [apt])
+  const limpo = (e) => e.block_id === null && e.block_notified_at === null
+  await carimbar(bl)
+  await db.query(`UPDATE appointments SET notes = 'obs' WHERE id = $1`, [apt])
+  confere('editar outra coluna da consulta mantém o aviso', (await estado()).block_id === bl)
+  await db.query(`UPDATE appointments SET start_time = start_time + interval '1 hour', end_time = end_time + interval '1 hour' WHERE id = $1`, [apt])
+  confere('(b) mudar o horário da consulta zera block_id e block_notified_at', limpo(await estado()), await estado())
+  await carimbar(bl)
+  await db.query('UPDATE appointments SET professional_id = $2 WHERE id = $1', [apt, profA2])
+  confere('(b) trocar o profissional da consulta zera o aviso', limpo(await estado()), await estado())
+  await db.query('UPDATE appointments SET professional_id = $2 WHERE id = $1', [apt, profA])
+  await carimbar(bl)
+  await db.query(`UPDATE agenda_blocks SET notes = 'nova observação' WHERE id = $1`, [bl])
+  confere('(c) editar as observações do bloqueio mantém o aviso', (await estado()).block_id === bl)
+  await db.query(`UPDATE agenda_blocks SET start_time = start_time + interval '5 days', end_time = end_time + interval '5 days' WHERE id = $1`, [bl])
+  confere('(c) bloqueio movido para longe da consulta zera o aviso', limpo(await estado()), await estado())
+  await db.query(`UPDATE agenda_blocks SET start_time = start_time - interval '5 days', end_time = end_time - interval '5 days' WHERE id = $1`, [bl])
+  await carimbar(bl)
+  await db.query('UPDATE agenda_blocks SET professional_id = $2 WHERE id = $1', [bl, profA2])
+  confere('(c) bloqueio passado para outro profissional zera o aviso', limpo(await estado()), await estado())
+  await db.query('UPDATE agenda_blocks SET professional_id = $2 WHERE id = $1', [bl, profA])
+  await carimbar(bl)
+  await db.query('DELETE FROM agenda_blocks WHERE id = $1', [bl])
+  confere('(d) excluir o bloqueio zera block_id e block_notified_at', limpo(await estado()), await estado())
+
+  // Trava do envio de avisos (a instrução da rota): só um envio por vez; trava vencida é retomada.
+  const blT = await bloquear(profA, `now() + interval '30 days'`, `now() + interval '31 days'`)
+  const reservar = async () => (await db.query(`UPDATE agenda_blocks SET notifying_until = now() + interval '2 minutes'
+    WHERE id = $1 AND clinic_id = $2 AND (notifying_until IS NULL OR notifying_until < now()) RETURNING id`, [blT, clA])).rows.length
+  confere('trava do envio: o primeiro reserva', (await reservar()) === 1)
+  confere('trava do envio: o segundo, com a trava valendo, não reserva', (await reservar()) === 0)
+  await db.query(`UPDATE agenda_blocks SET notifying_until = now() - interval '1 second' WHERE id = $1`, [blT])
+  confere('trava do envio: trava vencida é reservada de novo', (await reservar()) === 1)
+  confere('índice de appointments.block_id existe',
+    (await valor(db, `SELECT count(*)::int FROM pg_indexes WHERE indexname = 'appointments_block_id_idx'`)) === 1)
+
+  // (e) RLS: módulo agenda, por clínica.
+  const leitor = await convidar(db, `${pre}-leitor@exemplo.test`)
+  await db.query(`INSERT INTO clinic_roles (clinic_id, name, permissions) VALUES ($1, 'Só lê agenda', $2)`, [clA, JSON.stringify({ agenda: 'read' })])
+  await db.query(`INSERT INTO clinic_users (clinic_id, user_id, role_id, name) SELECT $1, $2, id, 'Leitor' FROM clinic_roles WHERE clinic_id = $1 AND name = 'Só lê agenda'`, [clA, leitor])
+  const totalA = await valor(db, 'SELECT count(*)::int FROM agenda_blocks WHERE clinic_id = $1', [clA])
+  const ver = (uid) => como(db, uid, () => valor(db, 'SELECT count(*)::int FROM agenda_blocks WHERE clinic_id = $1', [clA]))
+  confere('Dono da A vê os bloqueios da A', (await ver(donoA)) === totalA && totalA > 0, { totalA })
+  confere('quem só lê a agenda vê os bloqueios', (await ver(leitor)) === totalA)
+  confere('outra clínica não vê os bloqueios da A', (await ver(donoB)) === 0)
+  await como(db, leitor, () => esperaErro('quem só lê a agenda não cria bloqueio',
+    db.query(`INSERT INTO agenda_blocks (clinic_id, start_time, end_time, reason) VALUES ($1, now(), now() + interval '1 hour', 'outro')`, [clA]), 'row-level security'))
+  await como(db, donoB, () => esperaErro('outra clínica não cria bloqueio na A',
+    db.query(`INSERT INTO agenda_blocks (clinic_id, start_time, end_time, reason) VALUES ($1, now(), now() + interval '1 hour', 'outro')`, [clA]), 'row-level security'))
+  const criado = await como(db, donoA, () => valor(db,
+    `INSERT INTO agenda_blocks (clinic_id, start_time, end_time, reason) VALUES ($1, now() + interval '40 days', now() + interval '41 days', 'outro') RETURNING created_by`, [clA]))
+  confere('Dono cria; created_by = auth.uid()', criado === donoA, criado)
+}
+
+await cenario('Bloqueios da agenda (banco novo + arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_NOVO)
+  await rodar(db, BLOQUEIOS)
+  await rodar(db, BLOQUEIOS)
+  await verificarBloqueios(db, 'blq-novo')
+})
+
+await cenario('Bloqueios da agenda no banco da produção (antigo + entregas até o portal; arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_ANTIGO)
+  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, VOZ, EXCLUIR, DOCS, ETIQUETAS, PORTAL]) await rodar(db, sql)
+  await rodar(db, BLOQUEIOS)
+  await rodar(db, BLOQUEIOS)
+  await verificarBloqueios(db, 'blq-prod')
 }, { precisaAntigo: true })
 
 console.log(`\n${ok} ok, ${falhas} falha(s)${SCHEMA_ANTIGO === null ? ' (cenários do banco antigo pulados)' : ''}`)

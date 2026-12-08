@@ -4,7 +4,7 @@ import { normalizePhone } from '@/lib/messaging/phone'
 import { formatHora } from '@/lib/messaging/time'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
-import { MAX_CONSULTAS_AVISO, type ResultadoAviso } from './aviso-bloqueio'
+import { ESPERA_ENTRE_ENVIOS_MS, type ResultadoAviso } from './aviso-bloqueio'
 import { waMe } from '@/lib/portal/whatsapp'
 import { MOTIVOS_BLOQUEIO, type Bloqueio } from './bloqueios'
 
@@ -35,27 +35,80 @@ export function lotes<T>(xs: T[], n: number): T[][] {
   return out
 }
 
+/** Ids por pedido: com as pausas entre envios, cada pedido termina bem antes do corte de 100 s do proxy. */
+export const LOTE_AVISO_CLIENTE = 5
+/** Motivo dos que ficaram sem envio porque um lote anterior falhou ("Tentar de novo" cobre). */
+export const MOTIVO_INTERROMPIDO = 'Envio interrompido'
+/** Envio em andamento (409): espera e tenta o mesmo lote de novo, até este número de vezes. */
+const TENTATIVAS_OCUPADO = 3
+const ESPERA_OCUPADO_MS = 5000
+const ERRO_GENERICO = 'Não foi possível enviar os avisos.'
+
+export type ProgressoAviso = { feitos: number; total: number; aviso: string | null }
+
+const dormir = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 /**
- * Avisa pela rota, em lotes de MAX_CONSULTAS_AVISO (o limite dela), um depois do outro.
- * Erro da rota (ou de rede) vira exceção com a mensagem a mostrar; os lotes anteriores já foram carimbados.
+ * Avisa pela rota em lotes pequenos, um depois do outro, com pausa entre eles.
+ * Um lote que falha encerra o envio: os resultados anteriores ficam e o resto volta como MOTIVO_INTERROMPIDO,
+ * com a mensagem do erro em `erro`.
  */
-export async function avisar(bloqueioId: string, consultaIds: string[], modelo: string): Promise<ResultadoAviso[]> {
+export async function avisar(
+  bloqueioId: string,
+  consultaIds: string[],
+  modelo: string,
+  opcoes: { aoProgredir?: (p: ProgressoAviso) => void; esperar?: (ms: number) => Promise<void> } = {},
+): Promise<{ resultados: ResultadoAviso[]; erro: string | null }> {
+  const { aoProgredir = () => {}, esperar = dormir } = opcoes
+  const total = consultaIds.length
   const out: ResultadoAviso[] = []
-  for (const lote of lotes(consultaIds, MAX_CONSULTAS_AVISO)) out.push(...(await avisarLote(bloqueioId, lote, modelo)))
-  return out
+  let feitos = 0
+  aoProgredir({ feitos, total, aviso: null })
+  for (const [i, lote] of lotes(consultaIds, LOTE_AVISO_CLIENTE).entries()) {
+    if (i > 0) {
+      const { min, max } = ESPERA_ENTRE_ENVIOS_MS
+      await esperar(min + Math.random() * (max - min))
+    }
+    let r = await avisarLote(bloqueioId, lote, modelo)
+    for (let t = 0; r.ocupado && t < TENTATIVAS_OCUPADO; t++) {
+      aoProgredir({ feitos, total, aviso: r.erro })
+      await esperar(ESPERA_OCUPADO_MS)
+      r = await avisarLote(bloqueioId, lote, modelo)
+    }
+    if (r.erro !== null) {
+      const restantes = consultaIds.slice(feitos).map((id): ResultadoAviso => ({ id, ok: false, motivo: MOTIVO_INTERROMPIDO }))
+      return { resultados: [...out, ...restantes], erro: r.erro }
+    }
+    out.push(...r.resultados)
+    feitos += lote.length
+    aoProgredir({ feitos, total, aviso: null })
+  }
+  return { resultados: out, erro: null }
 }
 
-async function avisarLote(bloqueioId: string, consultaIds: string[], modelo: string): Promise<ResultadoAviso[]> {
-  const res = await fetch(`/api/agenda/bloqueios/${bloqueioId}/avisar`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ consultaIds, modelo }),
-  })
-  const json = (await res.json().catch(() => null)) as { resultados?: ResultadoAviso[]; error?: string } | null
-  if (!res.ok || !Array.isArray(json?.resultados)) {
-    throw new Error(typeof json?.error === 'string' && json.error ? json.error : 'Não foi possível enviar os avisos.')
+async function avisarLote(
+  bloqueioId: string,
+  consultaIds: string[],
+  modelo: string,
+): Promise<{ resultados: ResultadoAviso[]; erro: null; ocupado?: false } | { erro: string; ocupado: boolean }> {
+  try {
+    const res = await fetch(`/api/agenda/bloqueios/${bloqueioId}/avisar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ consultaIds, modelo }),
+    })
+    const json = (await res.json().catch(() => null)) as { resultados?: ResultadoAviso[]; error?: string } | null
+    if (res.ok && Array.isArray(json?.resultados)) return { resultados: json.resultados, erro: null }
+    return { erro: typeof json?.error === 'string' && json.error ? json.error : ERRO_GENERICO, ocupado: res.status === 409 }
+  } catch (e) {
+    console.error('[agenda] erro de rede ao avisar pacientes:', e)
+    return { erro: ERRO_GENERICO, ocupado: false }
   }
-  return json.resultados
+}
+
+/** Já avisada por algum bloqueio (de qualquer um): não recebe outra mensagem. */
+export function jaAvisado(apt: Pick<Appointment, 'block_id' | 'block_notified_at'>): boolean {
+  return !!apt.block_notified_at
 }
 
 /** Mesmo critério do envio manual: opt-out primeiro; depois um celular válido no WhatsApp ou no telefone. */
@@ -79,6 +132,9 @@ export function quandoConsulta(iso: string, tz: string): string {
 }
 
 export const SELO_AVISADO = 'Avisado: aguardando remarcação'
+
+export const AVISO_WHATSAPP_DESCONECTADO =
+  'WhatsApp desconectado: os pacientes não serão avisados agora. Você pode avisar depois em "Avisar pacientes pendentes".'
 
 /** Aviso da Nova consulta: "A agenda de Dra. X está bloqueada neste horário: Férias" ou "A clínica está bloqueada…". */
 export function textoAlertaBloqueio(b: Pick<Bloqueio, 'professional_id' | 'reason'>, nomeProfissional: string): string {

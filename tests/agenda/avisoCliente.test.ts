@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  avisar, idsComFalha, lotes, linkTelefone, mesclarResultados, podeReceber, quandoConsulta, resumoAviso, seloAvisado, textoAlertaBloqueio,
+  avisar, idsComFalha, jaAvisado, LOTE_AVISO_CLIENTE, MOTIVO_INTERROMPIDO, lotes, linkTelefone, mesclarResultados, podeReceber, quandoConsulta, resumoAviso, seloAvisado, textoAlertaBloqueio,
 } from '@/lib/agenda/avisoCliente'
-import type { ResultadoAviso } from '@/lib/agenda/aviso-bloqueio'
+import { ERRO_ENVIO_EM_ANDAMENTO, type ResultadoAviso } from '@/lib/agenda/aviso-bloqueio'
 import type { Bloqueio } from '@/lib/agenda/bloqueios'
 
 const ok = (id: string): ResultadoAviso => ({ id, ok: true })
@@ -79,42 +79,96 @@ describe('quandoConsulta', () => {
 describe('avisar', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status })
+  const ecoa = vi.fn(async (_url: string, init: RequestInit) => {
+    const { consultaIds } = JSON.parse(init.body as string) as { consultaIds: string[] }
+    return resposta({ resultados: consultaIds.map(ok) })
+  })
+  const tamanhos = (f: ReturnType<typeof vi.fn>) =>
+    f.mock.calls.map(([, init]) => (JSON.parse((init as RequestInit).body as string) as { consultaIds: string[] }).consultaIds.length)
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `a${i}`)
+  const interrompido = (id: string): ResultadoAviso => ({ id, ok: false, motivo: MOTIVO_INTERROMPIDO })
+
   it('POST na rota do bloqueio e devolve os resultados', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ resultados: [ok('a1')] }), { status: 200 }),
-    )
+    const fetchMock = vi.fn().mockResolvedValue(resposta({ resultados: [ok('a1')] }))
     vi.stubGlobal('fetch', fetchMock)
-    await expect(avisar('b1', ['a1'], 'Olá {paciente}')).resolves.toEqual([ok('a1')])
+    const esperar = vi.fn(async () => {})
+    await expect(avisar('b1', ['a1'], 'Olá {paciente}', { esperar })).resolves.toEqual({ resultados: [ok('a1')], erro: null })
     expect(fetchMock).toHaveBeenCalledWith('/api/agenda/bloqueios/b1/avisar', expect.objectContaining({
       method: 'POST',
       body: JSON.stringify({ consultaIds: ['a1'], modelo: 'Olá {paciente}' }),
     }))
+    expect(esperar).not.toHaveBeenCalled()
   })
 
-  it('erro da rota vira exceção com a mensagem dela', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ error: 'Texto vazio' }), { status: 422 }),
-    ))
-    await expect(avisar('b1', ['a1'], ' ')).rejects.toThrow('Texto vazio')
+  it('lotes pequenos, um depois do outro, com pausa entre eles e o progresso', async () => {
+    expect(LOTE_AVISO_CLIENTE).toBe(5)
+    ecoa.mockClear()
+    vi.stubGlobal('fetch', ecoa)
+    const esperar = vi.fn(async (ms: number) => { expect(ms).toBeGreaterThanOrEqual(3000); expect(ms).toBeLessThanOrEqual(6000) })
+    const aoProgredir = vi.fn()
+    const r = await avisar('b1', ids(12), 'x', { esperar, aoProgredir })
+    expect(tamanhos(ecoa)).toEqual([5, 5, 2])
+    expect(esperar).toHaveBeenCalledTimes(2)
+    expect(r).toEqual({ resultados: ids(12).map(ok), erro: null })
+    expect(aoProgredir.mock.calls.map(([p]) => p)).toEqual([
+      { feitos: 0, total: 12, aviso: null },
+      { feitos: 5, total: 12, aviso: null },
+      { feitos: 10, total: 12, aviso: null },
+      { feitos: 12, total: 12, aviso: null },
+    ])
   })
 
-  it('mais de 200 ids: envia em lotes, um depois do outro, e junta os resultados', async () => {
-    const ids = Array.from({ length: 450 }, (_, i) => `a${i}`)
-    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
-      const { consultaIds } = JSON.parse(init.body as string) as { consultaIds: string[] }
-      return new Response(JSON.stringify({ resultados: consultaIds.map(ok) }), { status: 200 })
-    })
+  it('lote que falha: para, guarda os anteriores e marca o resto como interrompido', async () => {
+    let n = 0
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) =>
+      ++n === 2 ? resposta({ error: 'Erro interno. Tente novamente.' }, 500) : ecoa(url, init))
     vi.stubGlobal('fetch', fetchMock)
-    const rs = await avisar('b1', ids, 'x')
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(fetchMock.mock.calls.map(([, init]) => (JSON.parse(init.body as string) as { consultaIds: string[] }).consultaIds.length))
-      .toEqual([200, 200, 50])
-    expect(rs.map((r) => r.id)).toEqual(ids)
+    const r = await avisar('b1', ids(12), 'x', { esperar: async () => {} })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(r.erro).toBe('Erro interno. Tente novamente.')
+    expect(r.resultados).toEqual([...ids(12).slice(0, 5).map(ok), ...ids(12).slice(5).map(interrompido)])
+    expect(idsComFalha(r.resultados)).toEqual(ids(12).slice(5))
   })
 
-  it('resposta sem JSON vira exceção genérica', async () => {
+  it('resposta sem JSON ou falha de rede: mensagem genérica e nada enviado', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('boom', { status: 500 })))
-    await expect(avisar('b1', ['a1'], 'x')).rejects.toThrow('Não foi possível enviar os avisos.')
+    expect(await avisar('b1', ['a1'], 'x')).toEqual({ resultados: [interrompido('a1')], erro: 'Não foi possível enviar os avisos.' })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    expect(await avisar('b1', ['a1'], 'x')).toEqual({ resultados: [interrompido('a1')], erro: 'Não foi possível enviar os avisos.' })
+  })
+
+  it('envio em andamento (409): avisa, espera ~5 s e tenta o mesmo lote de novo', async () => {
+    let n = 0
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) =>
+      ++n === 1 ? resposta({ error: ERRO_ENVIO_EM_ANDAMENTO }, 409) : ecoa(url, init))
+    vi.stubGlobal('fetch', fetchMock)
+    const esperar = vi.fn(async () => {})
+    const aoProgredir = vi.fn()
+    const r = await avisar('b1', ['a1', 'a2'], 'x', { esperar, aoProgredir })
+    expect(r).toEqual({ resultados: [ok('a1'), ok('a2')], erro: null })
+    expect(tamanhos(fetchMock)).toEqual([2, 2])
+    expect(esperar).toHaveBeenCalledWith(5000)
+    expect(aoProgredir).toHaveBeenCalledWith({ feitos: 0, total: 2, aviso: ERRO_ENVIO_EM_ANDAMENTO })
+  })
+
+  it('409 três vezes seguidas depois da primeira: desiste com a mensagem', async () => {
+    const fetchMock = vi.fn(async () => resposta({ error: ERRO_ENVIO_EM_ANDAMENTO }, 409))
+    vi.stubGlobal('fetch', fetchMock)
+    const esperar = vi.fn(async () => {})
+    const r = await avisar('b1', ['a1'], 'x', { esperar })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(esperar).toHaveBeenCalledTimes(3)
+    expect(r).toEqual({ resultados: [interrompido('a1')], erro: ERRO_ENVIO_EM_ANDAMENTO })
+  })
+})
+
+describe('jaAvisado', () => {
+  it('qualquer carimbo conta, de qualquer bloqueio', () => {
+    expect(jaAvisado({ block_id: 'b-outro', block_notified_at: '2027-01-10T12:00:00.000Z' })).toBe(true)
+    expect(jaAvisado({ block_id: null, block_notified_at: '2027-01-10T12:00:00.000Z' })).toBe(true)
+    expect(jaAvisado({ block_id: 'b1', block_notified_at: null })).toBe(false)
+    expect(jaAvisado({})).toBe(false)
   })
 })
 

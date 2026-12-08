@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
-  avisarAfetados, textoAviso, validarCorpoAviso, TEXTO_AVISO_BLOQUEIO, TEXTO_SEM_PORTAL,
+  avisarAfetados, avisarComTrava, textoAviso, ERRO_ENVIO_EM_ANDAMENTO, validarCorpoAviso, TEXTO_AVISO_BLOQUEIO, TEXTO_SEM_PORTAL,
   type ConsultaAviso, type DepsAviso,
 } from '@/lib/agenda/aviso-bloqueio'
 import type { Bloqueio } from '@/lib/agenda/bloqueios'
@@ -28,6 +28,9 @@ function deps(cs: ConsultaAviso[], o: Partial<DepsAviso> = {}) {
     clinica: vi.fn(async () => ({ name: 'Clínica Exemplo', timezone: 'America/Sao_Paulo' })),
     enviar: vi.fn(async () => ({ status: 200, body: { id: 'm1' } as unknown })),
     carimbar: vi.fn(async () => {}),
+    esperar: vi.fn(async () => {}),
+    reservar: vi.fn(async () => true),
+    liberar: vi.fn(async () => {}),
     ...o,
   }
   return d
@@ -68,6 +71,42 @@ describe('avisarAfetados', () => {
   it('bloqueio de todos vale para qualquer profissional', async () => {
     const d = deps([consulta({ id: 'x', professional_id: 'pr9' })])
     expect(await avisarAfetados(input(['x']), d)).toEqual([{ id: 'x', ok: true }])
+  })
+
+  it('já avisado por outro bloqueio também conta como ja_avisado', async () => {
+    const d = deps([consulta({ block_id: 'b-outro', block_notified_at: '2027-01-09T10:00:00.000Z' })])
+    expect(await avisarAfetados(input(['a1']), d)).toEqual([{ id: 'a1', ok: false, motivo: 'ja_avisado' }])
+    expect(d.enviar).not.toHaveBeenCalled()
+    expect(d.carimbar).not.toHaveBeenCalled()
+  })
+
+  it('carimbo sem block_id (bloqueio excluído no meio) também conta como já avisado', async () => {
+    const d = deps([consulta({ block_id: null, block_notified_at: '2027-01-09T10:00:00.000Z' })])
+    expect(await avisarAfetados(input(['a1']), d)).toEqual([{ id: 'a1', ok: false, motivo: 'ja_avisado' }])
+  })
+
+  it('espera 3 a 6 s entre um envio e o próximo; nunca antes do primeiro nem por pulados', async () => {
+    const ordem: string[] = []
+    const d = deps(
+      [
+        consulta({ id: 'a1' }),
+        consulta({ id: 'pulada', block_notified_at: '2027-01-09T10:00:00.000Z' }),
+        consulta({ id: 'a2', patient_id: 'p2' }),
+        consulta({ id: 'a3', patient_id: 'p3' }),
+      ],
+      {
+        enviar: vi.fn(async (_c: string, p: string) => { ordem.push(`enviar ${p}`); return { status: 200, body: {} as unknown } }),
+        esperar: vi.fn(async (ms: number) => { ordem.push('esperar'); expect(ms).toBeGreaterThanOrEqual(3000); expect(ms).toBeLessThanOrEqual(6000) }),
+      },
+    )
+    await avisarAfetados(input(['sumiu', 'a1', 'pulada', 'a2', 'a3']), d)
+    expect(ordem).toEqual(['enviar p1', 'esperar', 'enviar p2', 'esperar', 'enviar p3'])
+  })
+
+  it('um só envio → nenhuma espera', async () => {
+    const d = deps([consulta()])
+    await avisarAfetados(input(['a1']), d)
+    expect(d.esperar).not.toHaveBeenCalled()
   })
 
   it('já avisado deste bloqueio → ja_avisado, sem envio', async () => {
@@ -159,6 +198,39 @@ describe('avisarAfetados', () => {
     const d = deps([consulta()])
     expect(await avisarAfetados(input(['a1', 'a1']), d)).toEqual([{ id: 'a1', ok: true }])
     expect(d.enviar).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('avisarComTrava', () => {
+  it('outro envio em andamento → emAndamento, sem enviar e sem soltar a trava alheia', async () => {
+    const d = deps([consulta()], { reservar: vi.fn(async () => false) })
+    expect(await avisarComTrava(input(['a1']), d)).toEqual({ emAndamento: true })
+    expect(d.reservar).toHaveBeenCalledWith('c1', 'b1', agora)
+    expect(d.consultas).not.toHaveBeenCalled()
+    expect(d.enviar).not.toHaveBeenCalled()
+    expect(d.liberar).not.toHaveBeenCalled()
+    expect(ERRO_ENVIO_EM_ANDAMENTO).toBe('Já há um envio de avisos em andamento para este bloqueio. Aguarde.')
+  })
+
+  it('trava livre → envia e solta a trava no fim', async () => {
+    const d = deps([consulta()])
+    expect(await avisarComTrava(input(['a1']), d)).toEqual({ emAndamento: false, resultados: [{ id: 'a1', ok: true }] })
+    expect(d.liberar).toHaveBeenCalledWith('c1', 'b1')
+    expect(vi.mocked(d.liberar).mock.invocationCallOrder[0]).toBeGreaterThan(vi.mocked(d.enviar).mock.invocationCallOrder[0])
+  })
+
+  it('erro no meio → solta a trava e repassa o erro', async () => {
+    const d = deps([consulta()], { consultas: vi.fn(async () => { throw new Error('banco fora') }) })
+    await expect(avisarComTrava(input(['a1']), d)).rejects.toThrow('banco fora')
+    expect(d.liberar).toHaveBeenCalledTimes(1)
+  })
+
+  it('falha ao soltar a trava não esconde os resultados (ela vence sozinha)', async () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const d = deps([consulta()], { liberar: vi.fn(async () => { throw new Error('banco fora') }) })
+    expect(await avisarComTrava(input(['a1']), d)).toEqual({ emAndamento: false, resultados: [{ id: 'a1', ok: true }] })
+    expect(erro).toHaveBeenCalled()
+    erro.mockRestore()
   })
 })
 

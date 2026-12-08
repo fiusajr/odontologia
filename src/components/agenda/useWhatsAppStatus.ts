@@ -76,6 +76,7 @@ export function formatNoticeTime(iso: string, tz: string = DEFAULT_TZ): string {
 }
 
 const SELECT = 'appointment_id, type, status, reply_action, created_at'
+const STATUS_POLL_MS = 2 * 60_000
 
 /**
  * visible: consultas do intervalo exibido (indicadores; ids em chunks de ≤200);
@@ -86,6 +87,27 @@ export function useWhatsAppStatus(visible: Appointment[], all: Appointment[]) {
   const [cancelState, setCancelState] = useState<{ rows: MessageRow[]; now: Date }>({ rows: [], now: new Date(0) })
   const { clinicId } = useClinicStore()
   const [tz, setTz] = useState(DEFAULT_TZ)
+  // Conexão do WhatsApp (para o aviso de bloqueio): null = não se sabe (sem permissão em mensagens ou falha).
+  const [conectado, setConectado] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    let active = true
+    async function check() {
+      try {
+        const res = await fetch('/api/whatsapp/status', { cache: 'no-store' })
+        const data = res.ok ? ((await res.json()) as { status?: string }) : null
+        if (active) setConectado(data ? data.status === 'connected' : null)
+      } catch {
+        if (active) setConectado(null)
+      }
+    }
+    void check()
+    const timer = setInterval(check, STATUS_POLL_MS)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [])
 
   // Fuso da clínica para o horário exibido no aviso de desmarcação.
   useEffect(() => {
@@ -152,5 +174,5 @@ export function useWhatsAppStatus(visible: Appointment[], all: Appointment[]) {
     () => computeCancelNotices(cancelState.rows, all, cancelState.now),
     [cancelState, all],
   )
-  return { indicators, cancelNotices, tz }
+  return { indicators, cancelNotices, tz, whatsappConectado: conectado }
 }

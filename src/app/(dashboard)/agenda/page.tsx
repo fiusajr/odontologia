@@ -446,7 +446,7 @@ function AgendaConteudo() {
       return t >= from && t < to
     })
   }, [filteredAppointments, view, currentDate])
-  const { indicators, cancelNotices, tz: clinicTz } = useWhatsAppStatus(visibleAppointments, appointments)
+  const { indicators, cancelNotices, tz: clinicTz, whatsappConectado } = useWhatsAppStatus(visibleAppointments, appointments)
 
   // Faixas de bloqueio do calendário: do profissional filtrado (e as da clínica toda), com o rótulo.
   const nomeProfissional = useCallback(
@@ -1033,6 +1033,7 @@ function AgendaConteudo() {
           timezone={clinicTz}
           anchorRect={popBloqueio.rect}
           podeEditar={editarAgenda}
+          whatsappConectado={whatsappConectado}
           onEditar={() => { setModalBloqueio({ inicial: popBloqueio.bloqueio }); setPopBloqueio(null) }}
           onAvisarPendentes={() => { setModalBloqueio({ inicial: popBloqueio.bloqueio, pendentes: true }); setPopBloqueio(null) }}
           onExcluir={() => excluirBloqueio(popBloqueio.bloqueio)}
@@ -1048,6 +1049,7 @@ function AgendaConteudo() {
           profissionais={professionals}
           inicial={modalBloqueio.inicial}
           pendentes={modalBloqueio.pendentes}
+          whatsappConectado={whatsappConectado}
           padrao={{ professionalId: selectedProfessional?.id ?? null, data: todayYmd(currentDate, clinicTz) }}
           onSalvo={() => { setModalBloqueio(null); recarregar() }}
           onFechar={() => setModalBloqueio(null)}

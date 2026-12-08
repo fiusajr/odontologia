@@ -6,12 +6,13 @@ import { createClient } from '@/lib/supabase/client'
 import { lerTudo } from '@/lib/supabase/lerTudo'
 import { SELECT_CONSULTA } from '@/lib/agenda/consulta-select'
 import {
-  MOTIVOS_BLOQUEIO, consultasAfetadas, formDoBloqueio, periodoDoBloqueio,
+  MOTIVOS_BLOQUEIO, consultasAfetadas, formDoBloqueio, periodoDoBloqueio, textoPeriodoBloqueio,
   type Bloqueio, type FormBloqueio, type MotivoBloqueio,
 } from '@/lib/agenda/bloqueios'
 import { TEXTO_AVISO_BLOQUEIO, type ResultadoAviso } from '@/lib/agenda/aviso-bloqueio'
 import {
-  avisar, idsComFalha, linkTelefone, mesclarResultados, podeReceber, quandoConsulta, resumoAviso,
+  AVISO_WHATSAPP_DESCONECTADO, avisar, idsComFalha, jaAvisado, linkTelefone, mesclarResultados, podeReceber, quandoConsulta, resumoAviso,
+  type ProgressoAviso,
 } from '@/lib/agenda/avisoCliente'
 import { waMe } from '@/lib/portal/whatsapp'
 import { formatPhone } from '@/lib/utils'
@@ -28,6 +29,8 @@ interface ModalBloqueioProps {
   padrao?: { professionalId: string | null; data: string }
   /** Aberto por "Avisar pacientes pendentes" (só muda o título). */
   pendentes?: boolean
+  /** WhatsApp da clínica: false = desconectado (salva sem avisar); null = não se sabe (tenta avisar). */
+  whatsappConectado?: boolean | null
   /** Bloqueio gravado (e avisos enviados, se houve): a página fecha e recarrega. */
   onSalvo: (b: Bloqueio) => void
   onFechar: () => void
@@ -45,7 +48,7 @@ function formInicial(inicial: Bloqueio | undefined, padrao: ModalBloqueioProps['
 /** Consulta afetada, já com o que a lista precisa mostrar. */
 type Afetado = {
   apt: Appointment
-  /** Já avisada por este bloqueio: aparece sem caixa. */
+  /** Já avisada (por este ou por outro bloqueio): aparece sem caixa. */
   jaAvisado: boolean
   /** Motivo de não poder receber; null = pode. */
   impedimento: 'sem WhatsApp' | 'recusou mensagens' | null
@@ -61,7 +64,6 @@ const MOTIVO_FALHA: Record<string, string> = {
 async function buscarAfetados(
   clinicId: string,
   alvo: Pick<Bloqueio, 'professional_id' | 'start_time' | 'end_time'>,
-  bloqueioId: string | undefined,
 ): Promise<Afetado[]> {
   const supabase = createClient()
   const apts = await lerTudo<Appointment>((de, ate) =>
@@ -76,9 +78,8 @@ async function buscarAfetados(
       .range(de, ate),
   )
   return consultasAfetadas(apts, alvo, new Date()).map((apt) => {
-    const jaAvisado = !!bloqueioId && apt.block_id === bloqueioId && !!apt.block_notified_at
     const r = apt.patient ? podeReceber(apt.patient) : ({ ok: false, motivo: 'sem WhatsApp' } as const)
-    return { apt, jaAvisado, impedimento: r.ok ? null : r.motivo }
+    return { apt, jaAvisado: jaAvisado(apt), impedimento: r.ok ? null : r.motivo }
   })
 }
 
@@ -96,7 +97,9 @@ function Contato({ a }: { a: Afetado }) {
     : <span className="text-tinta-2">{formatPhone(tel)}</span>
 }
 
-export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padrao, pendentes, onSalvo, onFechar }: ModalBloqueioProps) {
+export function ModalBloqueio({
+  clinicId, timezone, profissionais, inicial, padrao, pendentes, whatsappConectado, onSalvo, onFechar,
+}: ModalBloqueioProps) {
   // Montado só quando abre (a página desmonta ao fechar): o estado inicial vem das props.
   const [form, setForm] = useState<FormBloqueio>(() => formInicial(inicial, padrao, timezone))
   const [motivo, setMotivo] = useState<MotivoBloqueio>(inicial?.reason ?? 'ferias')
@@ -114,7 +117,10 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
   const [versao, setVersao] = useState(0)
   const [carga, setCarga] = useState<{ chave: string; lista: Afetado[] | null } | null>(null)
   // Resultado do envio; com ele, o modal mostra o resumo no lugar do formulário.
-  const [envio, setEnvio] = useState<{ bloqueio: Bloqueio; afetados: Afetado[]; resultados: ResultadoAviso[] } | null>(null)
+  const [envio, setEnvio] = useState<Envio | null>(null)
+  // Andamento do envio em lotes ("Enviando avisos… 5 de 12").
+  const [progresso, setProgresso] = useState<ProgressoAviso | null>(null)
+  const desconectado = whatsappConectado === false
 
   const mudar = (patch: Partial<FormBloqueio>) => { setErro(''); setForm((f) => ({ ...f, ...patch })) }
   const editando = !!inicial || !!salvo
@@ -130,7 +136,7 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
     if (!alvo || !chave) return
     let cancelado = false
     const timer = setTimeout(() => {
-      buscarAfetados(clinicId, alvo, bloqueioId).then(
+      buscarAfetados(clinicId, alvo).then(
         (lista) => { if (!cancelado) setCarga({ chave, lista }) },
         (e) => {
           console.error('[agenda] erro ao buscar consultas afetadas:', e)
@@ -139,15 +145,22 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
       )
     }, 300)
     return () => { cancelado = true; clearTimeout(timer) }
-  }, [chave]) // eslint-disable-line react-hooks/exhaustive-deps -- `chave` resume alvo, bloqueioId e versao
+  }, [chave]) // eslint-disable-line react-hooks/exhaustive-deps -- `chave` resume alvo e versao (e o bloqueio salvo)
 
   const carregando = !!chave && carga?.chave !== chave
-  // Em "Avisar pacientes pendentes", só quem ainda não foi avisado por este bloqueio.
+  // Em "Avisar pacientes pendentes", só quem ainda não foi avisado.
   const afetados = !carregando && carga?.lista
     ? (pendentes ? carga.lista.filter((a) => !a.jaAvisado) : carga.lista)
     : null
   const falhouLista = !carregando && !!chave && carga?.lista === null
-  const marcados = (afetados ?? []).filter((a) => !a.jaAvisado && !a.impedimento && !desmarcados.has(a.apt.id))
+  const avisaveis = (afetados ?? []).filter((a) => !a.jaAvisado && !a.impedimento)
+  // WhatsApp desconectado: salva sem avisar (dá para avisar depois pelos pendentes).
+  const marcados = desconectado ? [] : avisaveis.filter((a) => !desmarcados.has(a.apt.id))
+  const textoPeriodo = alvo
+    ? textoPeriodoBloqueio({ start_time: alvo.start_time, end_time: alvo.end_time, all_day: form.diaTodo }, timezone)
+    : null
+  // Com horário e mais de um dia, o período é contínuo (do início no primeiro dia ao fim no último).
+  const variosDiasComHora = !form.diaTodo && !!form.de && !!form.ate && form.de !== form.ate
 
   function alternar(id: string, marcar: boolean) {
     setDesmarcados((s) => {
@@ -160,16 +173,23 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
 
   const fechar = () => (salvo ? onSalvo(salvo) : onFechar())
 
-  /** Envia e mostra o resumo. Falha da rota: volta ao formulário e recarrega a lista (os já enviados vêm como "já avisado"). */
+  /**
+   * Envia em lotes e mostra o resumo. Se o primeiro envio não avisou ninguém, volta ao formulário e recarrega a lista.
+   * Falha no meio: o resumo mostra os já avisados e os interrompidos ficam para "Tentar de novo".
+   */
   async function enviar(b: Bloqueio, lista: Afetado[], ids: string[], anteriores: ResultadoAviso[] | null) {
     try {
-      const rs = await avisar(b.id, ids, modelo)
-      setEnvio({ bloqueio: b, afetados: lista, resultados: anteriores ? mesclarResultados(anteriores, rs) : rs })
-    } catch (e) {
-      console.error('[agenda] erro ao avisar pacientes:', e)
-      setEnvio(null)
-      setErro(`O bloqueio foi salvo, mas o envio dos avisos falhou (${(e as Error)?.message || 'erro'}). Confira a lista e tente de novo.`)
-      setVersao((v) => v + 1)
+      const { resultados: rs, erro: falha } = await avisar(b.id, ids, modelo, { aoProgredir: setProgresso })
+      if (falha) console.error('[agenda] erro ao avisar pacientes:', falha)
+      if (falha && !anteriores && !rs.some((r) => r.ok)) {
+        setEnvio(null)
+        setErro(`O bloqueio foi salvo, mas o envio dos avisos falhou (${falha}). Confira a lista e tente de novo.`)
+        setVersao((v) => v + 1)
+        return
+      }
+      setEnvio({ bloqueio: b, afetados: lista, resultados: anteriores ? mesclarResultados(anteriores, rs) : rs, erro: falha })
+    } finally {
+      setProgresso(null)
     }
   }
 
@@ -251,6 +271,7 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
             envio={envio}
             timezone={timezone}
             enviando={salvando}
+            progresso={progresso}
             onTentarDeNovo={() => void tentarDeNovo()}
             onFechar={fechar}
           />
@@ -310,7 +331,7 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
           {!form.diaTodo && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="bloqueio-hora-inicio" className={rotuloCampo}>Início</label>
+                <label htmlFor="bloqueio-hora-inicio" className={rotuloCampo}>{variosDiasComHora ? 'Início (no dia De)' : 'Início'}</label>
                 <input
                   id="bloqueio-hora-inicio"
                   type="time"
@@ -321,7 +342,7 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
                 />
               </div>
               <div>
-                <label htmlFor="bloqueio-hora-fim" className={rotuloCampo}>Fim</label>
+                <label htmlFor="bloqueio-hora-fim" className={rotuloCampo}>{variosDiasComHora ? 'Fim (no dia Até)' : 'Fim'}</label>
                 <input
                   id="bloqueio-hora-fim"
                   type="time"
@@ -331,6 +352,13 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
                   className={campo}
                 />
               </div>
+            </div>
+          )}
+
+          {textoPeriodo && (
+            <div className="text-xs text-tinta-3 space-y-0.5">
+              <p className="tabular-nums">Bloqueio: {textoPeriodo}</p>
+              {variosDiasComHora && <p>O período é contínuo: para bloquear só as manhãs, crie um bloqueio por dia.</p>}
             </div>
           )}
 
@@ -385,7 +413,7 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
                   <ul className="max-h-56 overflow-y-auto rounded-lg border border-linha divide-y divide-linha">
                     {afetados.map((a) => (
                       <li key={a.apt.id} className="flex items-start gap-2 px-3 py-2 text-sm">
-                        {a.jaAvisado || a.impedimento ? (
+                        {a.jaAvisado || a.impedimento || desconectado ? (
                           <span className="w-4 h-4 shrink-0" aria-hidden="true" />
                         ) : (
                           <input
@@ -410,7 +438,10 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
                       </li>
                     ))}
                   </ul>
-                  {afetados.some((a) => !a.jaAvisado && !a.impedimento) && (
+                  {avisaveis.length > 0 && desconectado && (
+                    <p role="status" className="text-sm text-gengiva-escuro">{AVISO_WHATSAPP_DESCONECTADO}</p>
+                  )}
+                  {avisaveis.length > 0 && !desconectado && (
                     <div>
                       <label htmlFor="bloqueio-mensagem" className={rotuloCampo}>Mensagem</label>
                       <textarea
@@ -431,6 +462,8 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
           )}
 
           {erro && <div role="alert" className="p-3 rounded-lg bg-gengiva-50 text-gengiva-escuro text-sm">{erro}</div>}
+
+          {progresso && <Progresso p={progresso} />}
 
           <div className="flex gap-3 pt-2">
             <button
@@ -460,11 +493,25 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
   )
 }
 
+type Envio = { bloqueio: Bloqueio; afetados: Afetado[]; resultados: ResultadoAviso[]; erro: string | null }
+
+/** "Enviando avisos… 5 de 12" e, se outro envio estiver em andamento, a mensagem da espera. */
+function Progresso({ p }: { p: ProgressoAviso }) {
+  return (
+    <div role="status" className="p-3 rounded-lg bg-petroleo-50 text-petroleo text-sm space-y-1">
+      <p className="font-semibold tabular-nums">Enviando avisos… {p.feitos} de {p.total}</p>
+      <p className="text-xs">Há uma pausa de alguns segundos entre as mensagens. Mantenha esta janela aberta.</p>
+      {p.aviso && <p className="text-xs text-gengiva-escuro">{p.aviso} Tentando de novo em instantes…</p>}
+    </div>
+  )
+}
+
 /** Resumo do envio ("6 avisados, 1 falhou"), as falhas com o motivo e "Tentar de novo" só para elas. */
-function ResultadoEnvio({ envio, timezone, enviando, onTentarDeNovo, onFechar }: {
-  envio: { afetados: Afetado[]; resultados: ResultadoAviso[] }
+function ResultadoEnvio({ envio, timezone, enviando, progresso, onTentarDeNovo, onFechar }: {
+  envio: Envio
   timezone: string
   enviando: boolean
+  progresso: ProgressoAviso | null
   onTentarDeNovo: () => void
   onFechar: () => void
 }) {
@@ -476,6 +523,11 @@ function ResultadoEnvio({ envio, timezone, enviando, onTentarDeNovo, onFechar }:
       <p role="status" className="p-3 rounded-lg bg-petroleo-50 text-petroleo text-sm font-semibold">
         Bloqueio salvo. {resumoAviso(envio.resultados)}.
       </p>
+      {envio.erro && (
+        <p role="alert" className="p-3 rounded-lg bg-gengiva-50 text-gengiva-escuro text-sm">
+          O envio parou ({envio.erro}). Os que ficaram sem aviso podem ser enviados em &quot;Tentar de novo&quot;.
+        </p>
+      )}
       {falhas.length > 0 && (
         <ul className="max-h-56 overflow-y-auto rounded-lg border border-linha divide-y divide-linha">
           {falhas.map((r) => {
@@ -490,6 +542,7 @@ function ResultadoEnvio({ envio, timezone, enviando, onTentarDeNovo, onFechar }:
           })}
         </ul>
       )}
+      {progresso && <Progresso p={progresso} />}
       <div className="flex gap-3 pt-2">
         <button
           type="button"

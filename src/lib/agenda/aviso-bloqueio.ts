@@ -15,6 +15,11 @@ export const TEXTO_SEM_PORTAL = 'Responda esta mensagem para combinarmos um novo
 
 export const MAX_CONSULTAS_AVISO = 200
 
+/** Pausa entre um envio e o próximo (como a fila automática), para o número da clínica não ser bloqueado. */
+export const ESPERA_ENTRE_ENVIOS_MS = { min: 3000, max: 6000 }
+
+export const ERRO_ENVIO_EM_ANDAMENTO = 'Já há um envio de avisos em andamento para este bloqueio. Aguarde.'
+
 export type ResultadoAviso =
   | { id: string; ok: true }
   | { id: string; ok: false; motivo: 'nao_encontrada' | 'fora_do_bloqueio' | 'ja_avisado' | string }
@@ -39,6 +44,10 @@ export interface DepsAviso {
   clinica(clinicId: string): Promise<{ name: string; timezone: string }>
   enviar(clinicId: string, patientId: string, body: string): Promise<{ status: number; body: unknown }>
   carimbar(clinicId: string, bloqueioId: string, consultaId: string, agora: Date): Promise<void>
+  esperar(ms: number): Promise<void>
+  /** Reserva o bloqueio para este envio (numa só instrução); false = outro envio em andamento. */
+  reservar(clinicId: string, bloqueioId: string, agora: Date): Promise<boolean>
+  liberar(clinicId: string, bloqueioId: string): Promise<void>
 }
 
 /** Renderiza o modelo; sem link do portal, a linha do {portal} vira o convite para responder. */
@@ -77,6 +86,7 @@ export async function avisarAfetados(
   // Falhas aqui derrubam o pedido inteiro, mas nada foi enviado ainda.
   const clinica = await deps.clinica(clinicId)
   let portalLigado: boolean | null = null
+  let jaEnviou = false
 
   const out: ResultadoAviso[] = []
   for (const id of ids) {
@@ -89,7 +99,8 @@ export async function avisarAfetados(
       out.push({ id, ok: false, motivo: 'fora_do_bloqueio' })
       continue
     }
-    if (c.block_id === bloqueio.id && c.block_notified_at) {
+    // Avisado por qualquer bloqueio: não recebe uma segunda mensagem.
+    if (c.block_notified_at) {
       out.push({ id, ok: false, motivo: 'ja_avisado' })
       continue
     }
@@ -112,6 +123,11 @@ export async function avisarAfetados(
         portal,
       })
 
+      if (jaEnviou) {
+        const { min, max } = ESPERA_ENTRE_ENVIOS_MS
+        await deps.esperar(min + Math.random() * (max - min))
+      }
+      jaEnviou = true
       const res = await deps.enviar(clinicId, c.patient_id, textoAviso(modelo, ctx))
       if (res.status !== 200) {
         out.push({ id, ok: false, motivo: erroDoEnvio(res.body) })
@@ -131,4 +147,21 @@ export async function avisarAfetados(
     out.push({ id, ok: true })
   }
   return out
+}
+
+/** Envia com o bloqueio reservado: dois envios ao mesmo tempo (dois cliques, duas abas) duplicariam mensagens. */
+export async function avisarComTrava(
+  input: Parameters<typeof avisarAfetados>[0],
+  deps: DepsAviso,
+): Promise<{ emAndamento: true } | { emAndamento: false; resultados: ResultadoAviso[] }> {
+  const { clinicId, bloqueio, agora } = input
+  if (!(await deps.reservar(clinicId, bloqueio.id, agora))) return { emAndamento: true }
+  try {
+    return { emAndamento: false, resultados: await avisarAfetados(input, deps) }
+  } finally {
+    // Se falhar, a reserva vence sozinha em poucos minutos.
+    await deps.liberar(clinicId, bloqueio.id).catch((e: unknown) => {
+      console.error('[agenda/avisar] falha ao liberar a trava do envio', bloqueio.id, (e as Error)?.message)
+    })
+  }
 }

@@ -10,12 +10,16 @@ import { normalizeMessagingConfig } from '@/lib/messaging/config'
 import { garantirLinkPortal } from '@/lib/portal/links'
 import { normalizePortalConfig } from '@/lib/portal/config'
 import type { Bloqueio } from '@/lib/agenda/bloqueios'
-import { avisarAfetados, validarCorpoAviso, type ConsultaAviso, type DepsAviso } from '@/lib/agenda/aviso-bloqueio'
+import {
+  ERRO_ENVIO_EM_ANDAMENTO, avisarComTrava, validarCorpoAviso, type ConsultaAviso, type DepsAviso,
+} from '@/lib/agenda/aviso-bloqueio'
 
 export const dynamic = 'force-dynamic'
 
 const ERRO_INTERNO = { error: 'Erro interno. Tente novamente.' }
 const NAO_ENCONTRADO = { error: 'Bloqueio não encontrado.' }
+/** Validade da trava do envio: cobre um lote do navegador (5 avisos com as pausas) com folga. */
+const TRAVA_MS = 2 * 60_000
 
 function check(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
@@ -67,6 +71,27 @@ function depsReais(admin: SupabaseClient): DepsAviso {
         .eq('clinic_id', clinicId)
       check(error)
     },
+    esperar: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    // Uma só instrução: o UPDATE trava a linha e só um envio vê a trava vencida (ou vazia).
+    async reservar(clinicId, bloqueioId, agora) {
+      const { data, error } = await admin
+        .from('agenda_blocks')
+        .update({ notifying_until: new Date(agora.getTime() + TRAVA_MS).toISOString() })
+        .eq('id', bloqueioId)
+        .eq('clinic_id', clinicId)
+        .or(`notifying_until.is.null,notifying_until.lt.${agora.toISOString()}`)
+        .select('id')
+      check(error)
+      return (data ?? []).length > 0
+    },
+    async liberar(clinicId, bloqueioId) {
+      const { error } = await admin
+        .from('agenda_blocks')
+        .update({ notifying_until: null })
+        .eq('id', bloqueioId)
+        .eq('clinic_id', clinicId)
+      check(error)
+    },
   }
 }
 
@@ -99,11 +124,12 @@ export async function POST(req: NextRequest, ctx: RouteContext<'/api/agenda/bloq
     check(error)
     if (!data) return NextResponse.json(NAO_ENCONTRADO, { status: 404 })
 
-    const resultados = await avisarAfetados(
+    const envio = await avisarComTrava(
       { clinicId, bloqueio: data as Bloqueio, consultaIds: corpo.consultaIds, modelo: corpo.modelo, agora: new Date() },
       depsReais(admin),
     )
-    return NextResponse.json({ resultados })
+    if (envio.emAndamento) return NextResponse.json({ error: ERRO_ENVIO_EM_ANDAMENTO }, { status: 409 })
+    return NextResponse.json({ resultados: envio.resultados })
   } catch (e) {
     console.error('[agenda/bloqueios/avisar] falha:', (e as Error).message)
     return NextResponse.json(ERRO_INTERNO, { status: 500 })
