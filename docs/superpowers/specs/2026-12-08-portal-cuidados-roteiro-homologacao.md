@@ -41,6 +41,7 @@ Regras do recurso (para conferir mais adiante):
 ## A. SQL na homologação
 
 - [ ] Colar `supabase/2026-12-08-portal-cuidados.sql` no SQL Editor da homologação e clicar em Run. Deve terminar sem erro.
+- [ ] **Nunca** rodar de novo `supabase/2026-12-04-portal-paciente.sql` depois deste arquivo: ele sobrescreve `seed_message_settings` e `excluir_paciente` e desfaz as mudanças dos cuidados.
 - [ ] Rodar o mesmo arquivo uma **segunda vez**: deve terminar sem erro e **sem duplicar** nada.
 - [ ] Conferir que os **3 guias** existem: em **Configurações > Portal do paciente > Cuidados após o procedimento** aparecem Extração, Implante e Clareamento, todos ativos (ou, no SQL Editor: `select titulo, ativo from care_guides where clinic_id = '<id da clínica de teste>'` devolve 3 linhas, e depois da segunda execução continua 3).
 - [ ] Conferir que o modelo **`care`** existe: em **Mensagens > Automáticas** aparece "Cuidados após o procedimento", ligado, com o texto `Olá, {paciente}! Seguem os cuidados após seu procedimento na {clinica}: {portal}`.

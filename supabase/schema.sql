@@ -6944,6 +6944,10 @@ SELECT id, 'care', true, 'Olá, {paciente}! Seguem os cuidados após seu procedi
 FROM clinics
 ON CONFLICT (clinic_id, type) DO NOTHING;
 
+-- Semeia só as clínicas que já existem, uma vez. Migrações futuras NÃO devem chamar
+-- seed_care_guides para clínicas existentes: isso recriaria, ativo, o modelo que a clínica
+-- renomeou ou desativou e renomeou (o ON CONFLICT só olha o título). Clínicas novas recebem
+-- os guias pelo seed_message_settings.
 DO $do$
 BEGIN
   PERFORM public.seed_care_guides(id) FROM clinics;

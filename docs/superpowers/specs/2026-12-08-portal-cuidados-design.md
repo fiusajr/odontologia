@@ -102,7 +102,7 @@ A rota de envio é `POST /api/portal/cuidados/enviar`, com o corpo `{ patient_id
 1. Gravar a linha em `patient_care_guides` com o título e o corpo copiados.
 2. Se o paciente pode acessar o portal (tem data de nascimento e o portal está ligado), garantir o link com `garantirLinkPortal`. Depois, montar o texto com o modelo `care` de `message_settings`, por `renderTemplate` e `buildContext` com `{portal}`, e enviar o texto pronto por `sendManual`.
    - Hoje `sendManual` recebe um `body` pronto e grava `messages.type` como `'manual'` ou `'budget'`. Ele ganha o tipo `'care'`.
-   - Valem as regras que `sendManual` já aplica: limite diário, opt-out do paciente e janela de envio.
+   - Valem as regras que `sendManual` já aplica: limite diário e opt-out do paciente. Não há janela de envio: o envio sai na hora da conclusão, a qualquer hora, como as mensagens manuais.
 3. Se o WhatsApp não sair, a linha continua gravada, porque o paciente vê os cuidados no portal. Isso vale quando:
    - o paciente não tem telefone;
    - o WhatsApp está desconectado;
