@@ -169,7 +169,7 @@ Na tela de **Mensagens → Automáticas**, o modelo `care` aparece para edição
 
 ### 6.7 No portal (aba Docs)
 
-- Hoje a aba se chama "Docs" (`AbasPortal.tsx`). O nome continua "Docs", porque cinco abas em 375 px já estão no limite. O título da página passa a ser **Documentos e cuidados**. Escolha minha.
+- A aba e o atalho da Início já se chamam **Docs e cuidados** desde a parte 1 (`AbasPortal.tsx`, `AtalhosInicio.tsx`). O nome fica como está.
 - A seção **Cuidados** lista título e data do envio, os mais recentes primeiro.
 - Tocar num item abre `/p/<token>/cuidados/<id>` com o texto formatado.
 - A página confere que o cuidado é do paciente da sessão e devolve 404 se não for.
