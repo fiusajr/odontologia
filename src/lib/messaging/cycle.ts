@@ -72,8 +72,9 @@ const PORTAL_LINKS_POR_CICLO = 200
 const PORTAL_IN_CHUNK = 100
 
 /**
- * Preenche input.portalLinks quando o portal está ligado, no plano e algum modelo ativo usa {portal}.
- * Só pacientes de consultas próximas (confirmação/lembrete). Os links que já existem vêm numa única
+ * Preenche input.portalLinks quando o portal está ligado, no plano e algum modelo ativo usa {portal}
+ * ou há ficha pendente. Só pacientes de consultas próximas (confirmação/lembrete); sem {portal} nos
+ * modelos, só os de ficha pendente (a linha da ficha é o único uso do link). Os links que já existem vêm numa única
  * consulta; só quem não tem link chama garantirLinkPortal (sequencial, até 200 por ciclo).
  * Nunca derruba o ciclo: falha em um paciente só tira a linha da mensagem dele (loga só a mensagem de erro).
  */
@@ -85,10 +86,12 @@ export async function carregarLinksPortal(
 ): Promise<void> {
   try {
     if (!normalizePortalConfig(portalConfig).enabled) return
-    if (!input.fichaPendente.size && !input.settings.some((s) => s.enabled && s.template.includes('{portal}'))) return
+    const usaPortal = input.settings.some((s) => s.enabled && s.template.includes('{portal}'))
+    if (!input.fichaPendente.size && !usaPortal) return
     const plano = await admin.rpc('modulo_no_plano', { p_clinic: clinicId, p_modulo: 'portal_paciente' })
     if (plano.error || plano.data !== true) return
-    const alvos = [...new Set(input.upcoming.map((a) => a.patient_id))].filter((id) => input.patients.get(id)?.birthdate)
+    const alvos = [...new Set(input.upcoming.map((a) => a.patient_id))]
+      .filter((id) => input.patients.get(id)?.birthdate && (usaPortal || input.fichaPendente.has(id)))
     if (!alvos.length) return
 
     for (let i = 0; i < alvos.length; i += PORTAL_IN_CHUNK) {

@@ -87,6 +87,27 @@ describe('carregarLinksPortal', () => {
     await carregarLinksPortal(admin, 'c1', ON, inp)
     expect(inp.portalLinks.get('p1')).toBe('https://x/p/T1')
   })
+
+  it('sem {portal} nos modelos: busca e cria link só para quem tem ficha pendente', async () => {
+    const { admin, inSpy } = fakeAdmin([])
+    const inp = input({
+      settings: [{ type: 'confirmation', enabled: true, template: 'Oi', config: {} }],
+      fichaPendente: new Set(['p2']),
+    })
+    await carregarLinksPortal(admin, 'c1', ON, inp)
+    expect(inSpy).toHaveBeenCalledTimes(1)
+    expect(inSpy).toHaveBeenCalledWith('patient_id', ['p2'])
+    expect(garantir).toHaveBeenCalledTimes(1)
+    expect(garantir).toHaveBeenCalledWith(admin, 'c1', 'p2')
+    expect([...inp.portalLinks.keys()]).toEqual(['p2'])
+  })
+
+  it('com {portal} em algum modelo: todos os pacientes das consultas próximas, como antes', async () => {
+    const { admin } = fakeAdmin([])
+    const inp = input({ fichaPendente: new Set(['p2']) })
+    await carregarLinksPortal(admin, 'c1', ON, inp)
+    expect(garantir).toHaveBeenCalledTimes(2)
+  })
 })
 
 const CONF = [{ type: 'confirmation', enabled: true, template: 'Oi', config: {} }]
@@ -96,6 +117,7 @@ const ON_FICHA = { enabled: true, ficha_saude: true }
 function fakeFicha(opts: { modelos?: number; anamneses?: { patient_id: string; created_at: string }[]; erro?: boolean; plano?: boolean } = {}) {
   const { modelos = 1, anamneses = [], erro = false, plano = true } = opts
   const rpc = vi.fn(async () => ({ data: plano, error: null }))
+  const chamadas: { tabela: string; metodo: string; args: unknown[] }[] = []
   const from = vi.fn((tabela: string) => {
     const chain: Record<string, unknown> = {}
     const res = () => {
@@ -103,12 +125,13 @@ function fakeFicha(opts: { modelos?: number; anamneses?: { patient_id: string; c
       if (tabela === 'anamnesis_templates') return { data: Array.from({ length: modelos }, (_, i) => ({ id: `m${i}` })), error: null }
       return { data: anamneses, error: null }
     }
-    for (const k of ['select', 'eq', 'order']) chain[k] = () => chain
-    chain.in = async () => res()
-    chain.limit = async () => res()
+    for (const k of ['select', 'eq', 'order', 'in', 'limit']) {
+      chain[k] = (...args: unknown[]) => { chamadas.push({ tabela, metodo: k, args }); return chain }
+    }
+    chain.then = (ok: (v: unknown) => unknown, err: (e: unknown) => unknown) => Promise.resolve(res()).then(ok, err)
     return chain
   })
-  return { admin: { rpc, from } as unknown as SupabaseClient, rpc, from }
+  return { admin: { rpc, from } as unknown as SupabaseClient, rpc, from, chamadas }
 }
 
 function inputFicha(over: Partial<PlanInput> = {}): PlanInput {
