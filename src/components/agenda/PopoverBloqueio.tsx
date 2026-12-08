@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CalendarOff, CalendarPlus, Edit2, FileText, Trash2, X } from 'lucide-react'
+import { CalendarOff, CalendarPlus, Edit2, FileText, Send, Trash2, X } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
 import { topoDentroDaJanela } from '@/lib/ui/posicaoMenu'
 import { MOTIVOS_BLOQUEIO, textoPeriodoBloqueio, type Bloqueio } from '@/lib/agenda/bloqueios'
+import { quandoConsulta } from '@/lib/agenda/avisoCliente'
 
 interface PopoverBloqueioProps {
   bloqueio: Bloqueio
@@ -16,6 +18,8 @@ interface PopoverBloqueioProps {
   /** Sem escrita na agenda, o popover só mostra os dados. */
   podeEditar: boolean
   onEditar: () => void
+  /** Abre o formulário do bloqueio com a lista dos afetados ainda não avisados. */
+  onAvisarPendentes: () => void
   /** Chamado depois da confirmação no próprio popover; a página apaga e recarrega. */
   onExcluir: () => Promise<void>
   onMarcarMesmoAssim: () => void
@@ -26,11 +30,13 @@ const POP_W = 300
 const MARGEM = 10
 
 export function PopoverBloqueio({
-  bloqueio, rotulo, timezone, anchorRect, podeEditar, onEditar, onExcluir, onMarcarMesmoAssim, onFechar,
+  bloqueio, rotulo, timezone, anchorRect, podeEditar, onEditar, onAvisarPendentes, onExcluir, onMarcarMesmoAssim, onFechar,
 }: PopoverBloqueioProps) {
   const popRef = useRef<HTMLDivElement>(null)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [excluindo, setExcluindo] = useState(false)
+  // Pacientes já avisados desta ausência (buscados ao pedir para excluir); null = carregando; 'erro' = falhou.
+  const [avisados, setAvisados] = useState<{ id: string; nome: string; start_time: string }[] | 'erro' | null>(null)
 
   // Fecha ao clicar fora (com um pequeno atraso para o próprio clique que abriu não fechar).
   useEffect(() => {
@@ -65,7 +71,26 @@ export function PopoverBloqueio({
     pop.style.left = `${Math.max(MARGEM, Math.min(left, vw - POP_W - MARGEM))}px`
     pop.style.top = `${topoDentroDaJanela(topo, pop.offsetHeight, window.innerHeight)}px`
     pop.style.visibility = 'visible'
-  }, [anchorRect, confirmarExclusao])
+  }, [anchorRect, confirmarExclusao, avisados])
+
+  async function pedirExclusao() {
+    setConfirmarExclusao(true)
+    setAvisados(null)
+    const { data, error } = await createClient()
+      .from('appointments')
+      .select('id, start_time, patient:patients(name)')
+      .eq('clinic_id', bloqueio.clinic_id)
+      .eq('block_id', bloqueio.id)
+      .not('block_notified_at', 'is', null)
+      .order('start_time')
+    if (error) {
+      console.error('[agenda] erro ao buscar avisados do bloqueio:', error)
+      setAvisados('erro')
+      return
+    }
+    const linhas = (data ?? []) as unknown as { id: string; start_time: string; patient: { name: string } | null }[]
+    setAvisados(linhas.map((l) => ({ id: l.id, start_time: l.start_time, nome: l.patient?.name ?? 'Paciente' })))
+  }
 
   async function excluir() {
     setExcluindo(true)
@@ -118,6 +143,14 @@ export function PopoverBloqueio({
               <CalendarPlus className="w-4 h-4" />
               Marcar consulta neste horário
             </button>
+            <button
+              type="button"
+              onClick={onAvisarPendentes}
+              className="w-full flex items-center justify-center gap-1.5 h-9 rounded-lg border border-linha text-sm font-medium text-tinta hover:bg-porcelana transition-colors"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Avisar pacientes pendentes
+            </button>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -129,7 +162,7 @@ export function PopoverBloqueio({
               </button>
               <button
                 type="button"
-                onClick={() => setConfirmarExclusao(true)}
+                onClick={() => void pedirExclusao()}
                 disabled={confirmarExclusao}
                 className="flex-1 flex items-center justify-center gap-1.5 h-9 rounded-lg border border-linha text-sm font-medium text-gengiva-escuro hover:bg-gengiva-50 transition-colors disabled:opacity-50"
               >
@@ -138,25 +171,45 @@ export function PopoverBloqueio({
               </button>
             </div>
             {confirmarExclusao && (
-              <div className="rounded-lg bg-gengiva-50 px-3 py-2 flex items-center gap-3 text-xs">
-                <span className="text-tinta-2 flex-1">Excluir este bloqueio?</span>
-                <button
-                  type="button"
-                  autoFocus
-                  onClick={() => void excluir()}
-                  disabled={excluindo}
-                  className="font-semibold text-gengiva-escuro hover:underline disabled:opacity-50"
-                >
-                  {excluindo ? 'Excluindo...' : 'Sim, excluir'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmarExclusao(false)}
-                  disabled={excluindo}
-                  className="text-tinta-3 hover:underline"
-                >
-                  Não
-                </button>
+              <div className="rounded-lg bg-gengiva-50 px-3 py-2 text-xs space-y-2">
+                {Array.isArray(avisados) && avisados.length > 0 && (
+                  <div className="text-tinta-2">
+                    <p className="font-semibold">
+                      {avisados.length} {avisados.length === 1 ? 'paciente foi avisado' : 'pacientes foram avisados'} desta ausência
+                    </p>
+                    <ul className="mt-1 max-h-32 overflow-y-auto space-y-0.5">
+                      {avisados.map((a) => (
+                        <li key={a.id} className="flex gap-2">
+                          <span className="tabular-nums shrink-0">{quandoConsulta(a.start_time, timezone)}</span>
+                          <span className="min-w-0 truncate">{a.nome}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {avisados === 'erro' && (
+                  <p className="text-gengiva-escuro">Não foi possível conferir os pacientes avisados.</p>
+                )}
+                <div className="flex items-center gap-3">
+                  <span className="text-tinta-2 flex-1">{avisados === null ? 'Conferindo avisos...' : 'Excluir este bloqueio?'}</span>
+                  <button
+                    type="button"
+                    onClick={() => void excluir()}
+                    disabled={excluindo || avisados === null}
+                    className="font-semibold text-gengiva-escuro hover:underline disabled:opacity-50"
+                  >
+                    {excluindo ? 'Excluindo...' : 'Sim, excluir'}
+                  </button>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setConfirmarExclusao(false)}
+                    disabled={excluindo}
+                    className="text-tinta-3 hover:underline"
+                  >
+                    Não
+                  </button>
+                </div>
               </div>
             )}
           </div>

@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { topoDentroDaJanela } from '@/lib/ui/posicaoMenu'
 import Link from 'next/link'
-import { X, Calendar, User2, Phone, FileText, Edit2, ExternalLink, ClipboardPlus, CheckCircle2, Check, CheckCheck, MessageCircle, ChevronDown, CircleDollarSign, CircleAlert, DoorOpen, Play, Flag, LogOut, Globe } from 'lucide-react'
+import { X, Calendar, User2, Phone, FileText, Edit2, ExternalLink, ClipboardPlus, CheckCircle2, Check, CheckCheck, MessageCircle, ChevronDown, CircleDollarSign, CircleAlert, DoorOpen, Play, Flag, LogOut, Globe, CalendarClock } from 'lucide-react'
+import { seloAvisado, SELO_AVISADO } from '@/lib/agenda/avisoCliente'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { formatPhone } from '@/lib/utils'
@@ -257,6 +258,13 @@ export function PopoverConsulta({ appointment: apt, anchorRect, onClose, onEdit,
             <div className="flex items-center gap-2 text-xs font-medium text-[#6A4A0C]">
               <CircleAlert className="w-3.5 h-3.5 shrink-0" />
               A receber
+            </div>
+          )}
+
+          {seloAvisado(apt) && (
+            <div className="flex items-center gap-2 text-xs font-medium text-petroleo">
+              <CalendarClock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {SELO_AVISADO}
             </div>
           )}
 

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { format } from 'date-fns'
-import { X, CheckCircle2, Phone, UserPlus } from 'lucide-react'
+import { X, CheckCircle2, Phone, UserPlus, CalendarOff } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { ClockPicker } from './ClockPicker'
 import { quartosDaHora } from '@/lib/agenda/quartos'
@@ -11,6 +11,8 @@ import { contemTexto } from '@/lib/busca/texto'
 import { CampoDuracao } from './CampoDuracao'
 import { CampoEtiquetas } from './CampoEtiquetas'
 import { mensagemErroEtiquetas, type Etiqueta } from '@/lib/agenda/etiquetas'
+import { bloqueioNoHorario, type Bloqueio } from '@/lib/agenda/bloqueios'
+import { textoAlertaBloqueio } from '@/lib/agenda/avisoCliente'
 import { FormCadastroPaciente } from '@/components/paciente/FormCadastroPaciente'
 import type { Patient, Professional, InsurancePlan } from '@/types'
 import { formatPhone } from '@/lib/utils'
@@ -47,6 +49,8 @@ interface ModalNovaConsultaProps {
   etiquetas?: Etiqueta[]
   /** Avisa quem abriu a janela que uma etiqueta foi criada aqui. */
   onEtiquetaCriada?: (e: Etiqueta) => void
+  /** Bloqueios carregados na agenda: marcar em cima de um mostra um aviso, mas não impede. */
+  bloqueios?: Bloqueio[]
 }
 
 const statusOptions = [
@@ -76,6 +80,7 @@ export function ModalNovaConsulta({
   onPacienteCriado,
   etiquetas,
   onEtiquetaCriada,
+  bloqueios = [],
 }: ModalNovaConsultaProps) {
   const [patientSearch, setPatientSearch] = useState('')
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
@@ -142,6 +147,14 @@ export function ModalNovaConsulta({
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open) return null
+
+  // Mesmo instante que será gravado (fuso do navegador, como no salvar).
+  const bloqueioAqui = professionalId && date && startTime && endTime > startTime
+    ? bloqueioNoHorario(bloqueios, professionalId, new Date(toLocalISO(date, startTime)), new Date(toLocalISO(date, endTime)))
+    : null
+  const alertaBloqueio = bloqueioAqui
+    ? textoAlertaBloqueio(bloqueioAqui, professionals.find((p) => p.id === bloqueioAqui.professional_id)?.name ?? 'O profissional')
+    : ''
 
   function escolherPacienteNovo(p: Patient) {
     setSelectedPatient(p)
@@ -545,6 +558,13 @@ export function ModalNovaConsulta({
               className="w-full px-3 py-2 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo resize-none"
             />
           </div>
+
+          {alertaBloqueio && (
+            <div role="status" className="flex items-start gap-2 p-3 rounded-lg bg-porcelana border border-linha-forte text-tinta-2 text-sm">
+              <CalendarOff className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+              {alertaBloqueio}
+            </div>
+          )}
 
           {error && (
             <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium">

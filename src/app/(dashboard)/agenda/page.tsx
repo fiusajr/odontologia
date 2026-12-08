@@ -205,7 +205,7 @@ function AgendaConteudo() {
   // Faixa de bloqueio clicada: o horário fica guardado para "Marcar consulta neste horário".
   const [popBloqueio, setPopBloqueio] = useState<{ bloqueio: Bloqueio; date: Date; hour: string; rect: DOMRect } | null>(null)
   // Formulário do bloqueio: novo (sem `inicial`) ou edição.
-  const [modalBloqueio, setModalBloqueio] = useState<{ inicial?: Bloqueio } | null>(null)
+  const [modalBloqueio, setModalBloqueio] = useState<{ inicial?: Bloqueio; pendentes?: boolean } | null>(null)
   function abrirNovaConsulta(o: { date?: Date; hour?: string; patientId?: string; professionalId?: string; notes?: string } = {}) {
     setModalDate(o.date)
     setModalHour(o.hour)
@@ -991,6 +991,7 @@ function AgendaConteudo() {
           onPacienteCriado={(novo) => setPatients((ps) => [...ps, novo].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')))}
           etiquetas={etiquetas}
           onEtiquetaCriada={etiquetaCriada}
+          bloqueios={bloqueios}
         />
       )}
 
@@ -1033,6 +1034,7 @@ function AgendaConteudo() {
           anchorRect={popBloqueio.rect}
           podeEditar={editarAgenda}
           onEditar={() => { setModalBloqueio({ inicial: popBloqueio.bloqueio }); setPopBloqueio(null) }}
+          onAvisarPendentes={() => { setModalBloqueio({ inicial: popBloqueio.bloqueio, pendentes: true }); setPopBloqueio(null) }}
           onExcluir={() => excluirBloqueio(popBloqueio.bloqueio)}
           onMarcarMesmoAssim={() => { setPopBloqueio(null); abrirNovaConsulta({ date: popBloqueio.date, hour: popBloqueio.hour }) }}
           onFechar={fecharPopBloqueio}
@@ -1045,6 +1047,7 @@ function AgendaConteudo() {
           timezone={clinicTz}
           profissionais={professionals}
           inicial={modalBloqueio.inicial}
+          pendentes={modalBloqueio.pendentes}
           padrao={{ professionalId: selectedProfessional?.id ?? null, data: todayYmd(currentDate, clinicTz) }}
           onSalvo={() => { setModalBloqueio(null); recarregar() }}
           onFechar={() => setModalBloqueio(null)}

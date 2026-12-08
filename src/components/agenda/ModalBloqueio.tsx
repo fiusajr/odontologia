@@ -1,13 +1,21 @@
 'use client'
 
-import { useState } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { TriangleAlert, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { lerTudo } from '@/lib/supabase/lerTudo'
+import { SELECT_CONSULTA } from '@/lib/agenda/consulta-select'
 import {
-  MOTIVOS_BLOQUEIO, formDoBloqueio, periodoDoBloqueio,
+  MOTIVOS_BLOQUEIO, consultasAfetadas, formDoBloqueio, periodoDoBloqueio,
   type Bloqueio, type FormBloqueio, type MotivoBloqueio,
 } from '@/lib/agenda/bloqueios'
-import type { Professional } from '@/types'
+import { TEXTO_AVISO_BLOQUEIO, type ResultadoAviso } from '@/lib/agenda/aviso-bloqueio'
+import {
+  avisar, idsComFalha, mesclarResultados, podeReceber, quandoConsulta, resumoAviso,
+} from '@/lib/agenda/avisoCliente'
+import { waMe } from '@/lib/portal/whatsapp'
+import { formatPhone } from '@/lib/utils'
+import type { Appointment, Professional } from '@/types'
 
 interface ModalBloqueioProps {
   clinicId: string
@@ -18,6 +26,9 @@ interface ModalBloqueioProps {
   inicial?: Bloqueio
   /** Valores do novo bloqueio: profissional do filtro (null = todos) e o dia (yyyy-MM-dd). */
   padrao?: { professionalId: string | null; data: string }
+  /** Aberto por "Avisar pacientes pendentes" (só muda o título). */
+  pendentes?: boolean
+  /** Bloqueio gravado (e avisos enviados, se houve): a página fecha e recarrega. */
   onSalvo: (b: Bloqueio) => void
   onFechar: () => void
 }
@@ -31,7 +42,59 @@ function formInicial(inicial: Bloqueio | undefined, padrao: ModalBloqueioProps['
   return { professionalId: padrao?.professionalId ?? null, de: data, ate: data, diaTodo: true, horaInicio: '08:00', horaFim: '18:00' }
 }
 
-export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padrao, onSalvo, onFechar }: ModalBloqueioProps) {
+/** Consulta afetada, já com o que a lista precisa mostrar. */
+type Afetado = {
+  apt: Appointment
+  /** Já avisada por este bloqueio: aparece sem caixa. */
+  jaAvisado: boolean
+  /** Motivo de não poder receber; null = pode. */
+  impedimento: 'sem WhatsApp' | 'recusou mensagens' | null
+}
+
+const MOTIVO_FALHA: Record<string, string> = {
+  nao_encontrada: 'consulta não encontrada',
+  fora_do_bloqueio: 'fora do período',
+  ja_avisado: 'já avisado',
+}
+
+/** Consultas da clínica que cruzam o período e serão afetadas (ativas, futuras, do profissional ou de todos). */
+async function buscarAfetados(
+  clinicId: string,
+  alvo: Pick<Bloqueio, 'professional_id' | 'start_time' | 'end_time'>,
+  bloqueioId: string | undefined,
+): Promise<Afetado[]> {
+  const supabase = createClient()
+  const apts = await lerTudo<Appointment>((de, ate) =>
+    supabase
+      .from('appointments')
+      .select(SELECT_CONSULTA)
+      .eq('clinic_id', clinicId)
+      .lt('start_time', alvo.end_time)
+      .gt('end_time', alvo.start_time)
+      .order('start_time')
+      .order('id')
+      .range(de, ate),
+  )
+  return consultasAfetadas(apts, alvo, new Date()).map((apt) => {
+    const jaAvisado = !!bloqueioId && apt.block_id === bloqueioId && !!apt.block_notified_at
+    const r = apt.patient ? podeReceber(apt.patient) : ({ ok: false, motivo: 'sem WhatsApp' } as const)
+    return { apt, jaAvisado, impedimento: r.ok ? null : r.motivo }
+  })
+}
+
+/** Contato manual de quem não recebe o aviso: wa.me para quem recusou mensagens, "ligar" para quem não tem WhatsApp. */
+function Contato({ a }: { a: Afetado }) {
+  const tel = a.apt.patient?.whatsapp || a.apt.patient?.phone
+  if (!tel) return <span className="text-tinta-4">sem telefone</span>
+  const link = a.impedimento === 'recusou mensagens' ? waMe(tel) : null
+  return link ? (
+    <a href={link} target="_blank" rel="noopener noreferrer" className="text-petroleo hover:underline">{formatPhone(tel)}</a>
+  ) : (
+    <a href={`tel:+55${tel.replace(/\D/g, '').replace(/^0+/, '')}`} className="text-petroleo hover:underline">{formatPhone(tel)}</a>
+  )
+}
+
+export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padrao, pendentes, onSalvo, onFechar }: ModalBloqueioProps) {
   // Montado só quando abre (a página desmonta ao fechar): o estado inicial vem das props.
   const [form, setForm] = useState<FormBloqueio>(() => formInicial(inicial, padrao, timezone))
   const [motivo, setMotivo] = useState<MotivoBloqueio>(inicial?.reason ?? 'ferias')
@@ -39,14 +102,90 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
 
+  // Depois de gravar, o modal passa a trabalhar sobre o bloqueio salvo (reenvio não cria outro).
+  const [salvo, setSalvo] = useState<Bloqueio | null>(null)
+  const bloqueioId = salvo?.id ?? inicial?.id
+  const [modelo, setModelo] = useState(TEXTO_AVISO_BLOQUEIO)
+  // Desmarcados à mão: valem mesmo quando a lista é recarregada.
+  const [desmarcados, setDesmarcados] = useState<Set<string>>(() => new Set())
+  // Pedido de recarga da lista (depois de uma falha no envio).
+  const [versao, setVersao] = useState(0)
+  const [carga, setCarga] = useState<{ chave: string; lista: Afetado[] | null } | null>(null)
+  // Resultado do envio; com ele, o modal mostra o resumo no lugar do formulário.
+  const [envio, setEnvio] = useState<{ bloqueio: Bloqueio; afetados: Afetado[]; resultados: ResultadoAviso[] } | null>(null)
+
   const mudar = (patch: Partial<FormBloqueio>) => { setErro(''); setForm((f) => ({ ...f, ...patch })) }
-  const editando = !!inicial
+  const editando = !!inicial || !!salvo
+
+  // A lista acompanha profissional e período; só existe com período válido.
+  const periodoAtual = periodoDoBloqueio(form, timezone)
+  const alvo = 'erro' in periodoAtual
+    ? null
+    : { professional_id: form.professionalId, start_time: periodoAtual.start, end_time: periodoAtual.end }
+  const chave = alvo ? `${alvo.professional_id ?? ''}|${alvo.start_time}|${alvo.end_time}|${bloqueioId ?? ''}|${versao}` : null
+
+  useEffect(() => {
+    if (!alvo || !chave) return
+    let cancelado = false
+    const timer = setTimeout(() => {
+      buscarAfetados(clinicId, alvo, bloqueioId).then(
+        (lista) => { if (!cancelado) setCarga({ chave, lista }) },
+        (e) => {
+          console.error('[agenda] erro ao buscar consultas afetadas:', e)
+          if (!cancelado) setCarga({ chave, lista: null })
+        },
+      )
+    }, 300)
+    return () => { cancelado = true; clearTimeout(timer) }
+  }, [chave]) // eslint-disable-line react-hooks/exhaustive-deps -- `chave` resume alvo, bloqueioId e versao
+
+  const carregando = !!chave && carga?.chave !== chave
+  const afetados = !carregando && carga ? carga.lista : null
+  const falhouLista = !carregando && !!chave && carga?.lista === null
+  const marcados = (afetados ?? []).filter((a) => !a.jaAvisado && !a.impedimento && !desmarcados.has(a.apt.id))
+
+  function alternar(id: string, marcar: boolean) {
+    setDesmarcados((s) => {
+      const n = new Set(s)
+      if (marcar) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  }
+
+  const fechar = () => (salvo ? onSalvo(salvo) : onFechar())
+
+  /** Envia e mostra o resumo. Falha da rota: volta ao formulário e recarrega a lista (os já enviados vêm como "já avisado"). */
+  async function enviar(b: Bloqueio, lista: Afetado[], ids: string[], anteriores: ResultadoAviso[] | null) {
+    try {
+      const rs = await avisar(b.id, ids, modelo)
+      setEnvio({ bloqueio: b, afetados: lista, resultados: anteriores ? mesclarResultados(anteriores, rs) : rs })
+    } catch (e) {
+      console.error('[agenda] erro ao avisar pacientes:', e)
+      setEnvio(null)
+      setErro(`O bloqueio foi salvo, mas o envio dos avisos falhou (${(e as Error)?.message || 'erro'}). Confira a lista e tente de novo.`)
+      setVersao((v) => v + 1)
+    }
+  }
+
+  async function tentarDeNovo() {
+    if (!envio) return
+    setSalvando(true)
+    try {
+      await enviar(envio.bloqueio, envio.afetados, idsComFalha(envio.resultados), envio.resultados)
+    } finally {
+      setSalvando(false)
+    }
+  }
 
   async function salvar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setErro('')
     const periodo = periodoDoBloqueio(form, timezone)
     if ('erro' in periodo) { setErro(periodo.erro); return }
+    if (marcados.length > 0 && !modelo.trim()) { setErro('Escreva a mensagem do aviso.'); return }
+    const lista = afetados ?? []
+    const ids = marcados.map((a) => a.apt.id)
     setSalvando(true)
     try {
       const supabase = createClient()
@@ -59,8 +198,9 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
         notes: obs.trim() || null,
       }
       let res
-      if (inicial) {
-        res = await supabase.from('agenda_blocks').update(campos).eq('id', inicial.id).select('*').single()
+      const existente = salvo ?? inicial
+      if (existente) {
+        res = await supabase.from('agenda_blocks').update(campos).eq('id', existente.id).select('*').single()
       } else {
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) { setErro('Sessão expirada. Entre de novo.'); return }
@@ -71,7 +211,10 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
         setErro('Não foi possível salvar o bloqueio. Tente de novo.')
         return
       }
-      onSalvo(res.data as Bloqueio)
+      const b = res.data as Bloqueio
+      if (ids.length === 0) { onSalvo(b); return }
+      setSalvo(b)
+      await enviar(b, lista, ids, null)
     } catch (e) {
       console.error('[agenda] erro ao salvar bloqueio:', e)
       setErro('Não foi possível salvar o bloqueio. Tente novamente.')
@@ -82,7 +225,7 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onFechar} />
+      <div className="absolute inset-0 bg-black/50" onClick={salvando ? undefined : fechar} />
       <div
         role="dialog"
         aria-modal="true"
@@ -91,13 +234,22 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
       >
         <div className="flex items-center justify-between p-5 border-b border-linha">
           <h2 id="titulo-bloqueio" className="text-base font-semibold text-tinta">
-            {editando ? 'Editar bloqueio' : 'Bloquear agenda'}
+            {pendentes ? 'Avisar pacientes pendentes' : editando ? 'Editar bloqueio' : 'Bloquear agenda'}
           </h2>
-          <button type="button" onClick={onFechar} aria-label="Fechar" className="p-1 rounded text-tinta-3 hover:text-tinta">
+          <button type="button" onClick={fechar} disabled={salvando} aria-label="Fechar" className="p-1 rounded text-tinta-3 hover:text-tinta">
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {envio ? (
+          <ResultadoEnvio
+            envio={envio}
+            timezone={timezone}
+            enviando={salvando}
+            onTentarDeNovo={() => void tentarDeNovo()}
+            onFechar={fechar}
+          />
+        ) : (
         <form onSubmit={salvar} className="p-5 space-y-4">
           <div>
             <label htmlFor="bloqueio-profissional" className={rotuloCampo}>Profissional</label>
@@ -203,25 +355,153 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
             />
           </div>
 
+          {chave && (
+            <section aria-label="Pacientes afetados" className="space-y-3 border-t border-linha pt-4">
+              {carregando && <p className="text-sm text-tinta-3">Procurando consultas neste período...</p>}
+              {falhouLista && (
+                <p role="alert" className="text-sm text-gengiva-escuro">
+                  Não foi possível conferir as consultas deste período.{' '}
+                  <button type="button" onClick={() => setVersao((v) => v + 1)} className="font-semibold underline">
+                    Tentar de novo
+                  </button>
+                </p>
+              )}
+              {afetados && afetados.length === 0 && (
+                <p className="text-sm text-tinta-3">Nenhum paciente marcado neste período.</p>
+              )}
+              {afetados && afetados.length > 0 && (
+                <>
+                  <p className="flex items-center gap-2 text-sm font-semibold text-tinta">
+                    <TriangleAlert className="w-4 h-4 text-gengiva-escuro shrink-0" aria-hidden="true" />
+                    {afetados.length} {afetados.length === 1 ? 'paciente marcado' : 'pacientes marcados'} neste período
+                  </p>
+                  <ul className="max-h-56 overflow-y-auto rounded-lg border border-linha divide-y divide-linha">
+                    {afetados.map((a) => (
+                      <li key={a.apt.id} className="flex items-start gap-2 px-3 py-2 text-sm">
+                        {a.jaAvisado || a.impedimento ? (
+                          <span className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <input
+                            type="checkbox"
+                            aria-label={`Avisar ${a.apt.patient?.name ?? 'paciente'}`}
+                            checked={!desmarcados.has(a.apt.id)}
+                            onChange={(e) => alternar(a.apt.id, e.target.checked)}
+                            className="w-4 h-4 mt-0.5 shrink-0 accent-petroleo"
+                          />
+                        )}
+                        <span className="tabular-nums text-tinta-2 shrink-0">{quandoConsulta(a.apt.start_time, timezone)}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="text-tinta">{a.apt.patient?.name ?? 'Paciente'}</span>
+                          {a.apt.professional?.name && <span className="text-tinta-3"> · {a.apt.professional.name}</span>}
+                          {a.jaAvisado && <span className="block text-xs text-tinta-3">já avisado</span>}
+                          {!a.jaAvisado && a.impedimento && (
+                            <span className="block text-xs text-tinta-3">
+                              ({a.impedimento}) <Contato a={a} />
+                            </span>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {afetados.some((a) => !a.jaAvisado && !a.impedimento) && (
+                    <div>
+                      <label htmlFor="bloqueio-mensagem" className={rotuloCampo}>Mensagem</label>
+                      <textarea
+                        id="bloqueio-mensagem"
+                        value={modelo}
+                        onChange={(e) => { setErro(''); setModelo(e.target.value) }}
+                        rows={4}
+                        className="w-full px-3 py-2 rounded-lg border border-linha text-sm text-tinta focus:outline-none focus:ring-2 focus:ring-petroleo resize-y"
+                      />
+                      <p className="mt-1 text-xs text-tinta-3">
+                        Variáveis: {'{paciente} {data} {hora} {profissional} {portal}'}
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+
           {erro && <div role="alert" className="p-3 rounded-lg bg-gengiva-50 text-gengiva-escuro text-sm">{erro}</div>}
 
           <div className="flex gap-3 pt-2">
             <button
               type="button"
-              onClick={onFechar}
-              className="flex-1 h-10 rounded-lg border border-linha text-sm font-medium text-tinta-3 hover:bg-porcelana transition-colors"
+              onClick={fechar}
+              disabled={salvando}
+              className="flex-1 h-10 rounded-lg border border-linha text-sm font-medium text-tinta-3 hover:bg-porcelana transition-colors disabled:opacity-50"
             >
-              Cancelar
+              {salvo ? 'Fechar' : 'Cancelar'}
             </button>
             <button
               type="submit"
-              disabled={salvando}
+              disabled={salvando || carregando}
               className="flex-1 h-10 rounded-lg bg-petroleo text-white text-sm font-medium hover:bg-petroleo-escuro transition-colors disabled:opacity-50"
             >
-              {salvando ? 'Salvando...' : editando ? 'Salvar alterações' : 'Bloquear'}
+              {salvando
+                ? (marcados.length > 0 ? 'Enviando...' : 'Salvando...')
+                : marcados.length > 0
+                  ? `${editando ? 'Salvar e avisar' : 'Bloquear e avisar'} ${marcados.length}`
+                  : editando ? 'Salvar alterações' : 'Bloquear'}
             </button>
           </div>
         </form>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Resumo do envio ("6 avisados, 1 falhou"), as falhas com o motivo e "Tentar de novo" só para elas. */
+function ResultadoEnvio({ envio, timezone, enviando, onTentarDeNovo, onFechar }: {
+  envio: { afetados: Afetado[]; resultados: ResultadoAviso[] }
+  timezone: string
+  enviando: boolean
+  onTentarDeNovo: () => void
+  onFechar: () => void
+}) {
+  const porId = new Map(envio.afetados.map((a) => [a.apt.id, a.apt]))
+  const falhas = envio.resultados.filter((r): r is Extract<ResultadoAviso, { ok: false }> => !r.ok && r.motivo !== 'ja_avisado')
+  const repetir = idsComFalha(envio.resultados)
+  return (
+    <div className="p-5 space-y-4">
+      <p role="status" className="p-3 rounded-lg bg-petroleo-50 text-petroleo text-sm font-semibold">
+        Bloqueio salvo. {resumoAviso(envio.resultados)}.
+      </p>
+      {falhas.length > 0 && (
+        <ul className="max-h-56 overflow-y-auto rounded-lg border border-linha divide-y divide-linha">
+          {falhas.map((r) => {
+            const apt = porId.get(r.id)
+            return (
+              <li key={r.id} className="px-3 py-2 text-sm">
+                {apt && <span className="tabular-nums text-tinta-2">{quandoConsulta(apt.start_time, timezone)} </span>}
+                <span className="text-tinta">{apt?.patient?.name ?? 'Paciente'}</span>
+                <span className="block text-xs text-gengiva-escuro">{MOTIVO_FALHA[r.motivo] ?? r.motivo}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div className="flex gap-3 pt-2">
+        <button
+          type="button"
+          onClick={onFechar}
+          disabled={enviando}
+          className="flex-1 h-10 rounded-lg border border-linha text-sm font-medium text-tinta-3 hover:bg-porcelana transition-colors disabled:opacity-50"
+        >
+          Fechar
+        </button>
+        {repetir.length > 0 && (
+          <button
+            type="button"
+            onClick={onTentarDeNovo}
+            disabled={enviando}
+            className="flex-1 h-10 rounded-lg bg-petroleo text-white text-sm font-medium hover:bg-petroleo-escuro transition-colors disabled:opacity-50"
+          >
+            {enviando ? 'Enviando...' : 'Tentar de novo'}
+          </button>
+        )}
       </div>
     </div>
   )

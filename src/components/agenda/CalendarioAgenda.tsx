@@ -6,7 +6,7 @@ import timeGridPlugin from '@fullcalendar/timegrid'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import ptBRLocale from '@fullcalendar/core/locales/pt-br'
-import { Check, CheckCheck, CircleAlert, CircleDollarSign, Clock, MessageCircle } from 'lucide-react'
+import { CalendarClock, Check, CheckCheck, CircleAlert, CircleDollarSign, Clock, MessageCircle } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import type { Appointment } from '@/types'
@@ -14,6 +14,7 @@ import type { Bloqueio } from '@/lib/agenda/bloqueios'
 import { APPOINTMENT_STATUS_SOFT } from '@/types'
 import { nomeExibicao } from '@/lib/agenda/nome'
 import { faixaAgenda } from '@/lib/agenda/faixa'
+import { seloAvisado, SELO_AVISADO } from '@/lib/agenda/avisoCliente'
 import { quartoNaLinha, recortarFaixa } from '@/lib/agenda/quartos'
 import { etiquetasDaConsulta, marcasDoBloco, reservaDasMarcas, rotuloEtiquetas, type Etiqueta } from '@/lib/agenda/etiquetas'
 import { MarcasBloco } from './MarcasEtiquetas'
@@ -303,6 +304,11 @@ export function CalendarioAgenda({
                 {apt.source === 'portal' && (
                   <span title="Marcada pelo portal do paciente" style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 4, fontSize: 10, fontWeight: 700 }}>
                     Portal
+                  </span>
+                )}
+                {seloAvisado(apt) && (
+                  <span title={SELO_AVISADO} style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 4 }}>
+                    <CalendarClock size={13} strokeWidth={2.5} aria-label={SELO_AVISADO} />
                   </span>
                 )}
                 {apt.status === 'in_progress' && <span className="ev-pulso" title="Em atendimento" aria-label="Em atendimento" />}
