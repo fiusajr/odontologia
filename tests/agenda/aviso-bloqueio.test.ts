@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
-  avisarAfetados, avisarComTrava, textoAviso, ERRO_ENVIO_EM_ANDAMENTO, validarCorpoAviso, TEXTO_AVISO_BLOQUEIO, TEXTO_SEM_PORTAL,
+  avisarAfetados, avisarComTrava, textoAviso, ERRO_ENVIO_EM_ANDAMENTO, validarCorpoAviso, MAX_CONSULTAS_AVISO, TEXTO_AVISO_BLOQUEIO, TEXTO_SEM_PORTAL,
   type ConsultaAviso, type DepsAviso,
 } from '@/lib/agenda/aviso-bloqueio'
 import type { Bloqueio } from '@/lib/agenda/bloqueios'
+import { LOTE_AVISO_CLIENTE } from '@/lib/agenda/avisoCliente'
 import { MAX_MANUAL_LENGTH } from '@/lib/messaging/manual'
 
 const agora = new Date('2027-01-10T12:00:00.000Z')
@@ -29,7 +30,7 @@ function deps(cs: ConsultaAviso[], o: Partial<DepsAviso> = {}) {
     enviar: vi.fn(async () => ({ status: 200, body: { id: 'm1' } as unknown })),
     carimbar: vi.fn(async () => {}),
     esperar: vi.fn(async () => {}),
-    reservar: vi.fn(async () => true),
+    reservar: vi.fn(async () => 'trava-1'),
     liberar: vi.fn(async () => {}),
     ...o,
   }
@@ -203,7 +204,7 @@ describe('avisarAfetados', () => {
 
 describe('avisarComTrava', () => {
   it('outro envio em andamento → emAndamento, sem enviar e sem soltar a trava alheia', async () => {
-    const d = deps([consulta()], { reservar: vi.fn(async () => false) })
+    const d = deps([consulta()], { reservar: vi.fn(async () => null) })
     expect(await avisarComTrava(input(['a1']), d)).toEqual({ emAndamento: true })
     expect(d.reservar).toHaveBeenCalledWith('c1', 'b1', agora)
     expect(d.consultas).not.toHaveBeenCalled()
@@ -215,7 +216,8 @@ describe('avisarComTrava', () => {
   it('trava livre → envia e solta a trava no fim', async () => {
     const d = deps([consulta()])
     expect(await avisarComTrava(input(['a1']), d)).toEqual({ emAndamento: false, resultados: [{ id: 'a1', ok: true }] })
-    expect(d.liberar).toHaveBeenCalledWith('c1', 'b1')
+    // Solta só a própria trava: se ela venceu e outro envio reservou, a dele fica.
+    expect(d.liberar).toHaveBeenCalledWith('c1', 'b1', 'trava-1')
     expect(vi.mocked(d.liberar).mock.invocationCallOrder[0]).toBeGreaterThan(vi.mocked(d.enviar).mock.invocationCallOrder[0])
   })
 
@@ -223,6 +225,7 @@ describe('avisarComTrava', () => {
     const d = deps([consulta()], { consultas: vi.fn(async () => { throw new Error('banco fora') }) })
     await expect(avisarComTrava(input(['a1']), d)).rejects.toThrow('banco fora')
     expect(d.liberar).toHaveBeenCalledTimes(1)
+    expect(d.liberar).toHaveBeenCalledWith('c1', 'b1', 'trava-1')
   })
 
   it('falha ao soltar a trava não esconde os resultados (ela vence sozinha)', async () => {
@@ -245,6 +248,11 @@ describe('textoAviso', () => {
 
 describe('validarCorpoAviso', () => {
   const uuid = '11111111-1111-4111-8111-111111111111'
+  it('limite por chamada é pequeno: o envio inteiro cabe com folga na validade da trava', () => {
+    expect(MAX_CONSULTAS_AVISO).toBe(10)
+    expect(MAX_CONSULTAS_AVISO).toBeGreaterThanOrEqual(LOTE_AVISO_CLIENTE)
+    expect(validarCorpoAviso({ consultaIds: Array(MAX_CONSULTAS_AVISO).fill(uuid), modelo: 'Oi' }).ok).toBe(true)
+  })
   it('aceita corpo válido', () => {
     expect(validarCorpoAviso({ consultaIds: [uuid], modelo: 'Oi' })).toEqual({ ok: true, consultaIds: [uuid], modelo: 'Oi' })
   })
@@ -252,7 +260,7 @@ describe('validarCorpoAviso', () => {
     expect(validarCorpoAviso(null).ok).toBe(false)
     expect(validarCorpoAviso({ consultaIds: ['x'], modelo: 'Oi' }).ok).toBe(false)
     expect(validarCorpoAviso({ consultaIds: [], modelo: 'Oi' }).ok).toBe(false)
-    expect(validarCorpoAviso({ consultaIds: Array(201).fill(uuid), modelo: 'Oi' }).ok).toBe(false)
+    expect(validarCorpoAviso({ consultaIds: Array(MAX_CONSULTAS_AVISO + 1).fill(uuid), modelo: 'Oi' }).ok).toBe(false)
     expect(validarCorpoAviso({ consultaIds: [uuid], modelo: '   ' }).ok).toBe(false)
     expect(validarCorpoAviso({ consultaIds: [uuid], modelo: 'a'.repeat(MAX_MANUAL_LENGTH + 1) }).ok).toBe(false)
   })

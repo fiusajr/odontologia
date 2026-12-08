@@ -18,8 +18,8 @@ export const dynamic = 'force-dynamic'
 
 const ERRO_INTERNO = { error: 'Erro interno. Tente novamente.' }
 const NAO_ENCONTRADO = { error: 'Bloqueio não encontrado.' }
-/** Validade da trava do envio: cobre um lote do navegador (5 avisos com as pausas) com folga. */
-const TRAVA_MS = 2 * 60_000
+/** Validade da trava do envio: cobre com folga uma chamada cheia (MAX_CONSULTAS_AVISO avisos com as pausas). */
+const TRAVA_MS = 5 * 60_000
 
 function check(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
@@ -74,22 +74,25 @@ function depsReais(admin: SupabaseClient): DepsAviso {
     esperar: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     // Uma só instrução: o UPDATE trava a linha e só um envio vê a trava vencida (ou vazia).
     async reservar(clinicId, bloqueioId, agora) {
+      const marca = new Date(agora.getTime() + TRAVA_MS).toISOString()
       const { data, error } = await admin
         .from('agenda_blocks')
-        .update({ notifying_until: new Date(agora.getTime() + TRAVA_MS).toISOString() })
+        .update({ notifying_until: marca })
         .eq('id', bloqueioId)
         .eq('clinic_id', clinicId)
         .or(`notifying_until.is.null,notifying_until.lt.${agora.toISOString()}`)
         .select('id')
       check(error)
-      return (data ?? []).length > 0
+      return (data ?? []).length > 0 ? marca : null
     },
-    async liberar(clinicId, bloqueioId) {
+    // Só solta a própria reserva: se ela venceu e outro envio reservou, a dele continua valendo.
+    async liberar(clinicId, bloqueioId, marca) {
       const { error } = await admin
         .from('agenda_blocks')
         .update({ notifying_until: null })
         .eq('id', bloqueioId)
         .eq('clinic_id', clinicId)
+        .eq('notifying_until', marca)
       check(error)
     },
   }

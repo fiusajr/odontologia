@@ -13,7 +13,8 @@ export const TEXTO_AVISO_BLOQUEIO =
 
 export const TEXTO_SEM_PORTAL = 'Responda esta mensagem para combinarmos um novo horário.'
 
-export const MAX_CONSULTAS_AVISO = 200
+/** Consultas por chamada: com as pausas, 10 envios terminam bem antes da trava vencer (o navegador manda 5 por vez). */
+export const MAX_CONSULTAS_AVISO = 10
 
 /** Pausa entre um envio e o próximo (como a fila automática), para o número da clínica não ser bloqueado. */
 export const ESPERA_ENTRE_ENVIOS_MS = { min: 3000, max: 6000 }
@@ -45,9 +46,10 @@ export interface DepsAviso {
   enviar(clinicId: string, patientId: string, body: string): Promise<{ status: number; body: unknown }>
   carimbar(clinicId: string, bloqueioId: string, consultaId: string, agora: Date): Promise<void>
   esperar(ms: number): Promise<void>
-  /** Reserva o bloqueio para este envio (numa só instrução); false = outro envio em andamento. */
-  reservar(clinicId: string, bloqueioId: string, agora: Date): Promise<boolean>
-  liberar(clinicId: string, bloqueioId: string): Promise<void>
+  /** Reserva o bloqueio para este envio (numa só instrução) e devolve a marca da reserva; null = outro envio em andamento. */
+  reservar(clinicId: string, bloqueioId: string, agora: Date): Promise<string | null>
+  /** Solta a reserva só se ainda for a deste envio (marca igual). */
+  liberar(clinicId: string, bloqueioId: string, marca: string): Promise<void>
 }
 
 /** Renderiza o modelo; sem link do portal, a linha do {portal} vira o convite para responder. */
@@ -155,12 +157,13 @@ export async function avisarComTrava(
   deps: DepsAviso,
 ): Promise<{ emAndamento: true } | { emAndamento: false; resultados: ResultadoAviso[] }> {
   const { clinicId, bloqueio, agora } = input
-  if (!(await deps.reservar(clinicId, bloqueio.id, agora))) return { emAndamento: true }
+  const marca = await deps.reservar(clinicId, bloqueio.id, agora)
+  if (!marca) return { emAndamento: true }
   try {
     return { emAndamento: false, resultados: await avisarAfetados(input, deps) }
   } finally {
     // Se falhar, a reserva vence sozinha em poucos minutos.
-    await deps.liberar(clinicId, bloqueio.id).catch((e: unknown) => {
+    await deps.liberar(clinicId, bloqueio.id, marca).catch((e: unknown) => {
       console.error('[agenda/avisar] falha ao liberar a trava do envio', bloqueio.id, (e as Error)?.message)
     })
   }
