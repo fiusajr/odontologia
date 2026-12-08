@@ -17,6 +17,7 @@ describe('createAgendaDeps', () => {
           error: null,
         }
       }
+      if (q.table === 'agenda_blocks') return { data: [], error: null }
       return { data: [{ professional_id: 'p1', start_time: '2026-11-10T11:00:00Z', end_time: '2026-11-10T11:30:00Z' }], error: null }
     })
     const r = await createAgendaDeps(admin).carregar('k1', from, to)
@@ -33,6 +34,33 @@ describe('createAgendaDeps', () => {
     expect(ap.calls).toContainEqual(['not', 'status', 'in', '(cancelled,no_show)'])
     expect(ap.calls).toContainEqual(['lt', 'start_time', to.toISOString()])
     expect(ap.calls).toContainEqual(['gt', 'end_time', from.toISOString()])
+  })
+
+  it('carregar inclui os bloqueios (clínica toda) como ocupados de cada profissional', async () => {
+    const { admin, queries } = fakeAdmin((q) => {
+      if (q.table === 'professionals') {
+        return {
+          data: [
+            { id: 'p1', name: 'Dr. Carlos', working_hours: {}, whatsapp_booking: true },
+            { id: 'p2', name: 'Dra. Ana', working_hours: {}, whatsapp_booking: true },
+          ],
+          error: null,
+        }
+      }
+      if (q.table === 'agenda_blocks') {
+        return { data: [{ professional_id: null, start_time: '2026-11-10T11:00:00Z', end_time: '2026-11-10T15:00:00Z' }], error: null }
+      }
+      return { data: [], error: null }
+    })
+    const r = await createAgendaDeps(admin).carregar('k1', from, to)
+    expect(r.ocupados).toEqual([
+      { professional_id: 'p1', start: '2026-11-10T11:00:00Z', end: '2026-11-10T15:00:00Z' },
+      { professional_id: 'p2', start: '2026-11-10T11:00:00Z', end: '2026-11-10T15:00:00Z' },
+    ])
+    const b = queries.find((q) => q.table === 'agenda_blocks')!
+    expect(b.calls).toContainEqual(['eq', 'clinic_id', 'k1'])
+    expect(b.calls).toContainEqual(['lt', 'start_time', to.toISOString()])
+    expect(b.calls).toContainEqual(['gt', 'end_time', from.toISOString()])
   })
 
   it('gravar chama a RPC e devolve o id', async () => {

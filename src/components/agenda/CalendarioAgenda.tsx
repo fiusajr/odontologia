@@ -6,13 +6,15 @@ import timeGridPlugin from '@fullcalendar/timegrid'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import ptBRLocale from '@fullcalendar/core/locales/pt-br'
-import { Check, CheckCheck, CircleAlert, CircleDollarSign, Clock, MessageCircle } from 'lucide-react'
+import { CalendarClock, Check, CheckCheck, CircleAlert, CircleDollarSign, Clock, MessageCircle } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import type { Appointment } from '@/types'
+import type { Bloqueio } from '@/lib/agenda/bloqueios'
 import { APPOINTMENT_STATUS_SOFT } from '@/types'
 import { nomeExibicao } from '@/lib/agenda/nome'
 import { faixaAgenda } from '@/lib/agenda/faixa'
+import { seloAvisado, SELO_AVISADO } from '@/lib/agenda/avisoCliente'
 import { quartoNaLinha, recortarFaixa } from '@/lib/agenda/quartos'
 import { etiquetasDaConsulta, marcasDoBloco, reservaDasMarcas, rotuloEtiquetas, type Etiqueta } from '@/lib/agenda/etiquetas'
 import { MarcasBloco } from './MarcasEtiquetas'
@@ -25,12 +27,15 @@ interface CalendarioAgendaProps {
   indicators?: Map<string, WhatsAppIndicator>
   /** Marca de pagamento por consulta (só para quem vê o Financeiro). */
   pagamentos?: Map<string, 'pago' | 'a_receber'>
-  onDateClick: (date: Date, hour: string) => void
+  /** `rect`: ponto do clique na tela (para abrir o popover do bloqueio ali). */
+  onDateClick: (date: Date, hour: string, rect: DOMRect) => void
   onEventClick: (appointment: Appointment, rect: DOMRect) => void
   /** Mostra o retângulo de 15 min ao passar o mouse (só para quem pode marcar consultas). */
   podeMarcar: boolean
   /** Etiquetas da clínica por id (estável: montado com useMemo na página). */
   etiquetasPorId: Map<string, Etiqueta>
+  /** Bloqueios já filtrados pelo profissional, com o rótulo pronto: faixas de fundo listradas. */
+  bloqueios: { bloqueio: Bloqueio; rotulo: string }[]
 }
 
 // Fora do componente de propósito: uma lista nova a cada render faz o FullCalendar
@@ -49,6 +54,7 @@ export function CalendarioAgenda({
   onEventClick,
   podeMarcar,
   etiquetasPorId,
+  bloqueios,
 }: CalendarioAgendaProps) {
   const calendarRef = useRef<FullCalendar>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -82,7 +88,8 @@ export function CalendarioAgenda({
     ret.setAttribute('aria-hidden', 'true')
     const esconder = () => ret.remove()
     const mover = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest('.fc-event')) return esconder()
+      // Só as consultas escondem o retângulo; a faixa de bloqueio (evento de fundo) não.
+      if ((e.target as HTMLElement).closest('.fc-event:not(.fc-bg-event)')) return esconder()
       // Só dentro da área rolável da grade (fora dela, linhas escondidas sob o cabeçalho
       // ainda "existem" na posição e o retângulo apareceria por cima dos dias).
       const rolagem = el.querySelector('.fc-timegrid-body')?.closest<HTMLElement>('.fc-scroller')
@@ -143,6 +150,16 @@ export function CalendarioAgenda({
       extendedProps: { appointment: apt },
     }
   })
+  // Bloqueios: eventos de fundo (atrás das consultas). O clique cai no dateClick da página.
+  const eventosBloqueio = bloqueios.map(({ bloqueio, rotulo }) => ({
+    id: `bloqueio-${bloqueio.id}`,
+    title: rotulo,
+    start: bloqueio.start_time,
+    end: bloqueio.end_time,
+    display: 'background' as const,
+    classNames: ['ev-bloqueio'],
+    extendedProps: { bloqueio },
+  }))
 
   return (
     <div ref={containerRef} className="relative h-full fc-dental">
@@ -153,7 +170,7 @@ export function CalendarioAgenda({
         initialDate={currentDate}
         locale={ptBRLocale}
         headerToolbar={false}
-        events={events}
+        events={[...eventosBloqueio, ...events]}
         slotMinTime={faixa.inicio}
         slotMaxTime={faixa.fim}
         slotLabelFormat={FORMATO_HORARIO}
@@ -170,7 +187,8 @@ export function CalendarioAgenda({
         dateClick={(info) => {
           const date = info.date
           const hour = info.dateStr.split('T')[1]?.slice(0, 5) || '09:00'
-          setTimeout(() => onDateClick(date, hour), 0)
+          const rect = new DOMRect(info.jsEvent.clientX, info.jsEvent.clientY, 0, 0)
+          setTimeout(() => onDateClick(date, hour, rect), 0)
         }}
         dayHeaderContent={(arg) => (
           <span className="fc-dia">
@@ -181,8 +199,13 @@ export function CalendarioAgenda({
         )}
         eventDidMount={(info) => {
           const apt = info.event.extendedProps.appointment as Appointment | undefined
+          // Faixa de bloqueio: só a dica com o rótulo; nada de expandir ao passar o mouse.
+          if (!apt) {
+            info.el.title = info.event.title
+            return
+          }
           // Para achar o bloco ao abrir a consulta pela lista da etiqueta.
-          if (apt) info.el.dataset.aptId = apt.id
+          info.el.dataset.aptId = apt.id
           const profColor = apt?.professional?.color || apt?.color
           if (profColor) info.el.style.setProperty('--prof', profColor)
 
@@ -213,12 +236,17 @@ export function CalendarioAgenda({
           info.el.addEventListener('mouseleave', collapse)
         }}
         eventClick={(info) => {
-          const apt = info.event.extendedProps.appointment as Appointment
+          // Só consultas: o clique na faixa de bloqueio é tratado pelo dateClick.
+          const apt = info.event.extendedProps.appointment as Appointment | undefined
+          if (!apt) return
           const rect = info.el.getBoundingClientRect()
           setTimeout(() => onEventClick(apt, rect), 0)
         }}
         eventMinHeight={44}
         eventContent={(eventInfo) => {
+          if (eventInfo.event.extendedProps.bloqueio) {
+            return <div className="ev-bloqueio-rotulo">{eventInfo.event.title}</div>
+          }
           const apt = eventInfo.event.extendedProps.appointment as Appointment | undefined
           if (!apt?.start_time) {
             return <div style={{ padding: '3px 7px', fontSize: 12, fontWeight: 600 }}>{eventInfo.event.title}</div>
@@ -276,6 +304,11 @@ export function CalendarioAgenda({
                 {apt.source === 'portal' && (
                   <span title="Marcada pelo portal do paciente" style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 4, fontSize: 10, fontWeight: 700 }}>
                     Portal
+                  </span>
+                )}
+                {seloAvisado(apt) && (
+                  <span title={SELO_AVISADO} style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 4 }}>
+                    <CalendarClock size={13} strokeWidth={2.5} aria-label={SELO_AVISADO} />
                   </span>
                 )}
                 {apt.status === 'in_progress' && <span className="ev-pulso" title="Em atendimento" aria-label="Em atendimento" />}

@@ -56,6 +56,14 @@ describe('calcularHorarios', () => {
     expect(h).toContain('08:30')
     expect(h).toContain('09:30')
   })
+  it('bloqueio 09:00–11:00 não oferece horário dentro e oferece o colado no fim', () => {
+    const o = [{ professional_id: 'p1', start: '2026-11-09T12:00:00.000Z', end: '2026-11-09T14:00:00.000Z' }]
+    const h = horas(run({ ocupados: o }))
+    expect(h).not.toContain('09:00')
+    expect(h).not.toContain('10:30')
+    expect(h).toContain('08:30')
+    expect(h).toContain('11:00')
+  })
   it('consulta de outro profissional não bloqueia', () => {
     const o = [{ professional_id: 'p2', start: '2026-11-09T12:00:00.000Z', end: '2026-11-09T12:30:00.000Z' }]
     expect(horas(run({ ocupados: o }))).toContain('09:00')

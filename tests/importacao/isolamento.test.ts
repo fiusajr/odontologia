@@ -60,6 +60,17 @@ describe('isolamento do histórico importado', () => {
     expect(daTabela(queries, 'patients').some(filtraHistorico)).toBe(false)
   })
 
+  it('lembretes automáticos: consultas futuras já avisadas de bloqueio ficam de fora', async () => {
+    const { admin, queries } = fakeAdmin(vazio)
+    await loadPlanInput(admin, {
+      clinicId: CLINIC, clinicName: 'Clínica', now: new Date('2026-11-22T12:00:00Z'), settings: [],
+      cfg: {} as never,
+    })
+    const futuras = daTabela(queries, 'appointments').filter((q) => q.calls.some((c) => c[0] === 'in' && c[1] === 'status'))
+    expect(futuras).toHaveLength(1)
+    expect(futuras[0].calls.some((c) => c[0] === 'is' && c[1] === 'block_notified_at' && c[2] === null)).toBe(true)
+  })
+
   it('convênios: tratamentos elegíveis para guia ignoram o importado', async () => {
     const { admin, queries } = fakeAdmin(vazio)
     const repo = createConveniosRepo({ ...admin, rpc: async () => ({ data: null, error: null }) } as unknown as SupabaseClient)
