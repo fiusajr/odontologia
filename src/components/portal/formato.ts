@@ -36,3 +36,8 @@ export function partesDataHora(iso: string, tz: string): { semana: string; data:
     hora: `${p('hour')}:${p('minute')}`,
   }
 }
+
+/** Instante -> "15/12/2026" no fuso da clínica. */
+export function dataDoInstante(iso: string, tz: string): string {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: tz, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso))
+}

@@ -21,6 +21,12 @@ const dados: Record<string, Linha[]> = {
     id: `pg-${p}`, clinic_id: p === 'C' ? 'c2' : 'c1', patient_id: p, amount: 10, due_date: '2026-12-20', status: 'pending',
     installment_number: null, installment_count: null, description: null, invoice_url: `https://pagar/${p}`,
   })),
+  patient_care_guides: [
+    { id: 'cg-A1', clinic_id: 'c1', patient_id: 'A', titulo: 'Extração', corpo: 'Não cuspa.', sent_at: '2026-12-01T10:00:00Z', via: 'whatsapp' },
+    { id: 'cg-A2', clinic_id: 'c1', patient_id: 'A', titulo: 'Implante', corpo: 'Gelo.', sent_at: '2026-12-05T10:00:00Z', via: 'whatsapp' },
+    { id: 'cg-B', clinic_id: 'c1', patient_id: 'B', titulo: 'Clareamento', corpo: 'Segredo de B', sent_at: '2026-12-02T10:00:00Z', via: 'whatsapp' },
+    { id: 'cg-C', clinic_id: 'c2', patient_id: 'A', titulo: 'Outra clínica', corpo: 'Segredo de C', sent_at: '2026-12-02T10:00:00Z', via: 'whatsapp' },
+  ],
   budgets: ['A', 'B', 'C'].map((p) => ({ id: `bu-${p}`, clinic_id: p === 'C' ? 'c2' : 'c1', patient_id: p, status: 'sent', created_at: T })),
   budget_links: ['A', 'B', 'C'].map((p) => ({ id: `bl-${p}`, budget_id: `bu-${p}`, clinic_id: p === 'C' ? 'c2' : 'c1', token: `tok-${p}`, revoked_at: null })),
 }
@@ -33,6 +39,7 @@ function resolve(q: Query) {
     if (op === 'in') rows = rows.filter((r) => (val as unknown[]).includes(r[col as string]))
     if (op === 'is') rows = rows.filter((r) => (r[col as string] ?? null) === val)
   }
+  if (q.calls.some((c) => c[0] === 'maybeSingle')) return { data: rows[0] ?? null, error: null }
   return { data: rows, error: null }
 }
 
@@ -64,12 +71,26 @@ describe('isolamento das leituras do portal', () => {
     expect(await deps().deps.orcamentoPendente('c1', 'A')).toEqual({ token: 'tok-A' })
     expect(await deps().deps.orcamentoPendente('c2', 'A')).toBeNull()
   })
+  it('cuidados devolve só os de A, do mais recente ao mais antigo, sem o corpo', async () => {
+    const r = await deps().deps.cuidados('c1', 'A')
+    expect(r.map((c) => c.id)).toEqual(['cg-A1', 'cg-A2']) // a ordem vem do order() do banco; aqui o falso não ordena
+    expect(r[0]).not.toHaveProperty('corpo')
+  })
+  it('cuidado de outro paciente ou de outra clínica devolve null', async () => {
+    const d = deps().deps
+    expect((await d.cuidado('c1', 'A', 'cg-A1'))?.corpo).toBe('Não cuspa.')
+    expect(await d.cuidado('c1', 'A', 'cg-B')).toBeNull()
+    expect(await d.cuidado('c1', 'A', 'cg-C')).toBeNull()
+    expect(await d.cuidado('c2', 'B', 'cg-C')).toBeNull()
+  })
   it('toda consulta ao banco filtra por clinic_id e patient_id', async () => {
     const { deps: d, queries } = deps()
     await d.consultas('c1', 'A', new Date())
     await d.tratamentos('c1', 'A')
     await d.parcelas('c1', 'A')
     await d.orcamentoPendente('c1', 'A')
+    await d.cuidados('c1', 'A')
+    await d.cuidado('c1', 'A', 'cg-A1')
     for (const q of queries) {
       const cols = q.calls.filter((c) => c[0] === 'eq').map((c) => c[1])
       expect(cols, q.table).toContain('clinic_id')
