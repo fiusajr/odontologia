@@ -13,7 +13,7 @@ export interface ManualPatient {
 export interface ManualRow {
   clinic_id: string
   patient_id: string
-  type: 'manual' | 'budget'
+  type: 'manual' | 'budget' | 'care'
   direction: 'out'
   phone: string
   body: string
@@ -42,7 +42,7 @@ export interface ManualResult {
 const fail = (status: number, error: string): ManualResult => ({ status, body: { error } })
 
 export async function sendManual(
-  input: { clinicId: string; patient_id: unknown; body: unknown; kind?: 'manual' | 'budget'; budgetId?: string; paymentId?: string },
+  input: { clinicId: string; patient_id: unknown; body: unknown; kind?: 'manual' | 'budget' | 'care'; budgetId?: string; paymentId?: string },
   deps: ManualDeps,
 ): Promise<ManualResult> {
   const { clinicId } = input

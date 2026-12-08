@@ -10,6 +10,8 @@ export type InicioView = {
   emAberto: number
   podeMarcar: boolean
   orcamentoToken: string | null
+  /** Cuidados recebidos nos últimos 7 dias. */
+  cuidadosNovos: number
 }
 
 export type ParcelaLista = {
@@ -51,6 +53,7 @@ export function montarInicio(args: {
   parcelas: ParcelaPortal[]
   tratamentos: TratamentoPortal[]
   orcamento: { token: string } | null
+  cuidados?: { sent_at: string }[]
   agora: Date
   config: PortalConfig
   tz: string
@@ -80,6 +83,10 @@ export function montarInicio(args: {
     emAberto: abertas.length,
     podeMarcar: podeMarcarPortal(config, args.somenteLeitura, args.idsTiposAtivos),
     orcamentoToken: args.orcamento?.token ?? null,
+    cuidadosNovos: (args.cuidados ?? []).filter((c) => {
+      const t = new Date(c.sent_at).getTime()
+      return t <= agora.getTime() && agora.getTime() - t <= 7 * 24 * 3600 * 1000
+    }).length,
   }
 }
 

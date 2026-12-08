@@ -69,9 +69,9 @@ describe('salvarEvolucao', () => {
     description: 'x', images: [], aiUsed: true,
     acoes: [{ tipo: 'item_orcamento' as const, id: I, novo_status: 'completed' as const }],
   }
-  it('sucesso devolve o id e chama o rpc com os nomes certos', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: 'abc', error: null })
-    expect(await salvarEvolucao('C', input, { rpc })).toEqual({ status: 200, body: { id: 'abc' } })
+  it('sucesso devolve o id e os concluídos e chama o rpc com os nomes certos', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { id: 'e1', concluidos: ['t1'] }, error: null })
+    expect(await salvarEvolucao('C', input, { rpc })).toEqual({ status: 200, body: { id: 'e1', concluidos: ['t1'] } })
     expect(rpc).toHaveBeenCalledWith({
       p_clinic_id: 'C', p_patient_id: P, p_appointment_id: null, p_professional_id: null,
       p_date: '2026-11-06', p_description: 'x', p_images: [], p_ai_used: true, p_actions: input.acoes,

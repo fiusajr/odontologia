@@ -1,4 +1,4 @@
-export type MessageType = 'confirmation' | 'reminder' | 'recall' | 'birthday' | 'charge' | 'payment_due' | 'budget' | 'budget_reminder'
+export type MessageType = 'confirmation' | 'reminder' | 'recall' | 'birthday' | 'charge' | 'payment_due' | 'budget' | 'budget_reminder' | 'care'
 export type MessageKind = MessageType | 'manual' | 'auto_reply' | 'incoming' | 'agent' | 'human'
 export type MessageStatus = 'queued' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'received'
 

@@ -18,6 +18,17 @@ function trat(id: string, status: TratamentoPortal['status'], executado_em: stri
 }
 const base = { consultas: [], parcelas: [], tratamentos: [], orcamento: null, agora: AGORA, config, tz: TZ, somenteLeitura: false, idsTiposAtivos: new Set(['t']) }
 
+describe('montarInicio — cuidadosNovos', () => {
+  it('conta só os recebidos nos últimos 7 dias', () => {
+    const r = montarInicio({
+      ...base,
+      cuidados: [{ sent_at: '2026-12-07T10:00:00Z' }, { sent_at: '2026-12-02T10:00:00Z' }, { sent_at: '2026-11-20T10:00:00Z' }],
+    })
+    expect(r.cuidadosNovos).toBe(2)
+    expect(montarInicio(base).cuidadosNovos).toBe(0)
+  })
+})
+
 describe('montarInicio', () => {
   it('proxima ignora canceladas e passadas', () => {
     const r = montarInicio({

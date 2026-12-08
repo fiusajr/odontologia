@@ -14,7 +14,14 @@ import { ModalBaixaMaterial } from '@/components/kits/ModalBaixaMaterial'
 import type { Appointment, Professional } from '@/types'
 import { inicioEvolucao } from '@/lib/pacientes/novaEvolucao'
 import { useAlvoVoz, useVozStore, type AlvoVoz } from '@/store/vozStore'
-import { comPendencias } from '@/lib/voz/pendencias'
+import { comCuidados, comPendencias } from '@/lib/voz/pendencias'
+import { AvisoCuidados } from '@/components/cuidados/AvisoCuidados'
+import { mostrarAvisoEnviados } from '@/components/cuidados/AvisoEnviados'
+import { cuidadosAte, pedirCuidados } from '@/lib/portal/cuidados/cliente'
+import type { RespostaConcluidos, SugestaoCuidado } from '@/lib/portal/cuidados/envio'
+
+// Espera máxima pelos avisos de cuidados depois das baixas (a rota é rápida no modo aviso).
+const ESPERA_CUIDADOS_MS = 2_500
 
 interface Evolution {
   id: string
@@ -61,6 +68,10 @@ export function ModalEvolucao({ open, appointment, paciente, profissionalInicial
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const montado = useRef(true)
   const retornoRef = useRef<{ data: string; motivo: string; professionalId: string } | null>(null)
+  // Avisos de cuidados: entram depois de todas as baixas, um por vez. O pedido corre em paralelo e
+  // nunca segura as baixas; o resultado do automático vai para o aviso global quando chegar.
+  const [avisos, setAvisos] = useState<SugestaoCuidado[]>([])
+  const pedidoCuidadosRef = useRef<Promise<RespostaConcluidos | null> | null>(null)
   // Estado mais recente para o assistente de voz (que lê/chama a cada evento) e travas contra ações concorrentes.
   const descRef = useRef('')
   const organizadoRef = useRef<string | null>(null) // texto mostrado após a última organização
@@ -127,8 +138,11 @@ export function ModalEvolucao({ open, appointment, paciente, profissionalInicial
 
   const patientName = inicio.patientName
 
-  // Evolução já salva: só a janela de baixa de material fica na tela.
+  // Evolução já salva: só a janela de baixa de material fica na tela, e depois a de cuidados.
   if (fila.length > 0) return <ModalBaixaMaterial key={fila[0]} treatmentId={fila[0]} onClose={proximaBaixa} />
+  if (avisos.length > 0) {
+    return <AvisoCuidados key={`${avisos[0].patient_id}:${avisos[0].guide_id}`} sugestao={avisos[0]} onFechar={proximoAviso} />
+  }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || [])
@@ -204,23 +218,27 @@ export function ModalEvolucao({ open, appointment, paciente, profissionalInicial
         ? { data: dataRetorno(date, retornoSug.acao.dias), motivo: retornoSug.acao.motivo, professionalId }
         : null
 
-    let ids: string[] = []
-    try {
-      const r = await fetch(`/api/tratamentos/material/pendentes?paciente=${encodeURIComponent(patientId)}`)
-      if (r.ok) {
-        const pj = await r.json().catch(() => ({}))
-        if (Array.isArray(pj.ids)) ids = pj.ids.filter((x: unknown): x is string => typeof x === 'string')
-      }
-    } catch {
-      ids = []
-    }
-    // Ok Dental escutando (lido na hora, depois das esperas): baixa e retorno viram pendências, sem abrir janelas.
+    // Tratamentos concluídos nesta evolução: só eles entram nos cuidados (as baixas trazem todas as pendências).
+    const concluidos: string[] = Array.isArray(j.concluidos)
+      ? j.concluidos.filter((x: unknown): x is string => typeof x === 'string')
+      : []
+    const pedido = concluidos.length > 0 ? pedirCuidados(concluidos) : null
+    // Automático: o resultado vale mesmo com o modal já fechado (o aviso fica no layout).
+    void pedido?.then((c) => { if (c?.modo === 'automatico') mostrarAvisoEnviados(c.enviados) })
+    const ids = await baixasPendentes()
+    // Ok Dental escutando (lido na hora, depois das esperas): baixa, retorno e cuidados viram pendências, sem abrir janelas.
     if (useVozStore.getState().ativo) {
-      // Por voz não abre baixa nem nova consulta: ficam na faixa de pendências do Ok Dental.
+      // Por voz não abre baixa, nova consulta nem aviso: ficam na faixa de pendências do Ok Dental.
       if (ids.length > 0 || retorno) {
         const v = useVozStore.getState()
-        v.setPendencias(comPendencias(v.pendencias, { pacienteId: patientId, pacienteNome: inicio.patientName, baixas: ids, retorno }))
+        const antigos = v.pendencias.find((x) => x.pacienteId === patientId)?.cuidados ?? []
+        v.setPendencias(comPendencias(v.pendencias, { pacienteId: patientId, pacienteNome: inicio.patientName, baixas: ids, retorno, cuidados: antigos }))
       }
+      // Os cuidados (modo aviso) entram na linha do paciente quando chegarem.
+      void pedido?.then((c) => {
+        const v = useVozStore.getState()
+        v.setPendencias(comCuidados(v.pendencias, patientId, inicio.patientName, sugestoesDoPaciente(c)))
+      })
       if (!montado.current) return { ok: true }
       setLoading(false)
       onSaved(null)
@@ -229,24 +247,60 @@ export function ModalEvolucao({ open, appointment, paciente, profissionalInicial
     }
     if (!montado.current) return { ok: true }
     setLoading(false)
-    if (ids.length === 0) {
-      onSaved(retorno)
-      timerRef.current = setTimeout(onClose, 1500)
-      return { ok: true }
-    }
-    // O pai fecha este modal no onSaved; só avisa depois das baixas.
+    // O pai fecha este modal no onSaved; só avisa depois das baixas e dos avisos de cuidados.
     retornoRef.current = retorno
-    setFila(ids)
+    pedidoCuidadosRef.current = pedido
+    if (ids.length > 0) setFila(ids)
+    else void depoisDasBaixas(false)
     return { ok: true }
   }
 
+  function sugestoesDoPaciente(c: RespostaConcluidos | null): SugestaoCuidado[] {
+    return c?.modo === 'aviso' ? c.sugestoes.filter((x) => x.patient_id === patientId) : []
+  }
+
+  // Baixas resolvidas (ou nenhuma): espera pouco pelos cuidados; o que chegar depois do prazo é descartado.
+  async function depoisDasBaixas(houveBaixa: boolean) {
+    const sug = sugestoesDoPaciente(await cuidadosAte(pedidoCuidadosRef.current, ESPERA_CUIDADOS_MS))
+    if (!montado.current) return
+    if (sug.length > 0) setAvisos(sug)
+    else terminar(houveBaixa)
+  }
+
+  async function baixasPendentes(): Promise<string[]> {
+    try {
+      const r = await fetch(`/api/tratamentos/material/pendentes?paciente=${encodeURIComponent(patientId)}`)
+      if (!r.ok) return []
+      const pj = await r.json().catch(() => ({}))
+      return Array.isArray(pj.ids) ? pj.ids.filter((x: unknown): x is string => typeof x === 'string') : []
+    } catch {
+      return []
+    }
+  }
+
+  // Sem nenhuma janela depois do salvamento, mantém o "Evolução registrada!" por 1,5 s, como antes.
+  function terminar(fecharJa: boolean) {
+    onSaved(retornoRef.current)
+    if (fecharJa) onClose()
+    else timerRef.current = setTimeout(onClose, 1500)
+  }
+
   function proximaBaixa() {
-    if (fila.length <= 1) {
-      onSaved(retornoRef.current)
-      onClose()
+    if (fila.length > 1) {
+      setFila((f) => f.slice(1))
       return
     }
-    setFila((f) => f.slice(1))
+    // Última baixa: seguem os avisos de cuidados, se houver.
+    setFila([])
+    void depoisDasBaixas(true)
+  }
+
+  function proximoAviso() {
+    if (avisos.length > 1) {
+      setAvisos((a) => a.slice(1))
+      return
+    }
+    terminar(true)
   }
 
   async function handleOrganizar(): Promise<{ ok: boolean; mensagem?: string }> {

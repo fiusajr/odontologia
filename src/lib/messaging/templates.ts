@@ -14,6 +14,7 @@ export const DEFAULT_TEMPLATES: Record<MessageType, string> = {
   payment_due: 'Olá, {paciente}! Sua parcela de {valor} na {clinica} vence em {vencimento}. Pague por aqui: {link}',
   budget: 'Olá, {paciente}! Segue seu orçamento da {clinica}, no valor de {valor}. Para ver os detalhes e aprovar: {link}',
   budget_reminder: 'Olá, {paciente}! Seu orçamento na {clinica} ainda está disponível até {vencimento}. Para ver e aprovar: {link}',
+  care: 'Olá, {paciente}! Seguem os cuidados após seu procedimento na {clinica}: {portal}',
 }
 
 /** Textos dos envios manuais de cobrança (não são configuráveis). */

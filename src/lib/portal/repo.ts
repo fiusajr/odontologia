@@ -83,6 +83,10 @@ export interface PortalDeps {
   parcelas(clinicId: string, patientId: string): Promise<ParcelaPortal[]>
   /** Link ativo de um orçamento enviado ao paciente. */
   orcamentoPendente(clinicId: string, patientId: string): Promise<{ token: string } | null>
+  /** Cuidados pós-procedimento que o paciente recebeu (cópia em patient_care_guides), os mais recentes primeiro. */
+  cuidados(clinicId: string, patientId: string): Promise<{ id: string; titulo: string; sent_at: string }[]>
+  /** Um cuidado do paciente (null se não existe ou é de outro paciente/clínica). */
+  cuidado(clinicId: string, patientId: string, id: string): Promise<{ id: string; titulo: string; corpo: string; sent_at: string } | null>
 }
 
 /** O que a agenda do portal lê e grava. Toda leitura/gravação do paciente filtra clínica e paciente. */
@@ -231,6 +235,29 @@ export function createPortalDeps(admin: SupabaseClient): PortalDeps {
       check(error)
       const row = ((data ?? []) as { token: string }[])[0]
       return row ? { token: row.token } : null
+    },
+    async cuidados(clinicId, patientId) {
+      const { data, error } = await admin
+        .from('patient_care_guides')
+        .select('id, titulo, sent_at')
+        .eq('clinic_id', clinicId)
+        .eq('patient_id', patientId)
+        .order('sent_at', { ascending: false })
+      check(error)
+      return ((data ?? []) as { id: string; titulo: string; sent_at: string }[]).map((c) => ({ id: c.id, titulo: c.titulo, sent_at: c.sent_at }))
+    },
+    async cuidado(clinicId, patientId, id) {
+      const { data, error } = await admin
+        .from('patient_care_guides')
+        .select('id, titulo, corpo, sent_at')
+        .eq('id', id)
+        .eq('clinic_id', clinicId)
+        .eq('patient_id', patientId)
+        .maybeSingle()
+      check(error)
+      if (!data) return null
+      const c = data as { id: string; titulo: string; corpo: string; sent_at: string }
+      return { id: c.id, titulo: c.titulo, corpo: c.corpo, sent_at: c.sent_at }
     },
   }
 }

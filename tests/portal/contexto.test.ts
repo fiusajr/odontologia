@@ -22,7 +22,7 @@ describe('abrirSessao', () => {
     expect((await abrirSessao(TOKEN, cookie('link-1'), agora, rev.deps, SEGREDO)).kind).toBe('indisponivel')
   })
   it('portal desligado ou módulo fora do plano fica indisponível', async () => {
-    const off = depsFalsas(linkFalso({}, { portal_config: { enabled: false, booking_enabled: false, tipos_liberados: [], horas_minimas_alterar: 24 } }))
+    const off = depsFalsas(linkFalso({}, { portal_config: { enabled: false, booking_enabled: false, tipos_liberados: [], horas_minimas_alterar: 24, cuidados_automatico: false } }))
     expect(await abrirSessao(TOKEN, undefined, agora, off.deps, SEGREDO)).toEqual({ kind: 'indisponivel', texto: TEXTO_INDISPONIVEL })
     const plano = depsFalsas(linkFalso({}, { modulo_liberado: false }))
     expect((await abrirSessao(TOKEN, undefined, agora, plano.deps, SEGREDO)).kind).toBe('indisponivel')

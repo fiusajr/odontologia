@@ -24,7 +24,7 @@ export default function AtalhosInicio({ token, view }: { token: string; view: In
         titulo="Pagamentos"
         detalhe={view.emAberto > 0 ? `${view.emAberto} em aberto` : 'tudo em dia'}
       />
-      <Atalho href={`${base}/docs`} icone="📄" titulo="Docs e cuidados" detalhe="documentos e orientações" />
+      <Atalho href={`${base}/docs`} icone="📄" titulo="Docs e cuidados" detalhe={view.cuidadosNovos > 0 ? `${view.cuidadosNovos} ${view.cuidadosNovos === 1 ? 'novo' : 'novos'}` : 'documentos e orientações'} />
     </div>
   )
 }
