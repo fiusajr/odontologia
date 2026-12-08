@@ -6,6 +6,7 @@ export type PortalConfig = {
   tipos_liberados: string[]
   horas_minimas_alterar: number
   cuidados_automatico: boolean
+  ficha_saude: boolean
 }
 
 export const PORTAL_CONFIG_PADRAO: PortalConfig = {
@@ -14,6 +15,7 @@ export const PORTAL_CONFIG_PADRAO: PortalConfig = {
   tipos_liberados: [],
   horas_minimas_alterar: 24,
   cuidados_automatico: false,
+  ficha_saude: true,
 }
 
 function asObj(raw: unknown): Record<string, unknown> {
@@ -38,6 +40,7 @@ export function normalizePortalConfig(raw: unknown): PortalConfig {
       : PORTAL_CONFIG_PADRAO.horas_minimas_alterar,
     cuidados_automatico:
       typeof o.cuidados_automatico === 'boolean' ? o.cuidados_automatico : PORTAL_CONFIG_PADRAO.cuidados_automatico,
+    ficha_saude: typeof o.ficha_saude === 'boolean' ? o.ficha_saude : PORTAL_CONFIG_PADRAO.ficha_saude,
   }
 }
 
@@ -55,6 +58,9 @@ export function validatePortalConfig(
   if (o.cuidados_automatico !== undefined && typeof o.cuidados_automatico !== 'boolean') {
     return { ok: false, error: 'Configuração do portal inválida' }
   }
+  if (o.ficha_saude !== undefined && typeof o.ficha_saude !== 'boolean') {
+    return { ok: false, error: 'Configuração do portal inválida' }
+  }
   const tipos = strings(o.tipos_liberados)
   if (!tipos) return { ok: false, error: 'Configuração do portal inválida' }
   if (!tipos.every((t) => idsTipos.has(t))) return { ok: false, error: 'Tipo de consulta inexistente' }
@@ -66,6 +72,7 @@ export function validatePortalConfig(
       tipos_liberados: tipos,
       horas_minimas_alterar: o.horas_minimas_alterar,
       cuidados_automatico: o.cuidados_automatico ?? PORTAL_CONFIG_PADRAO.cuidados_automatico,
+      ficha_saude: o.ficha_saude ?? PORTAL_CONFIG_PADRAO.ficha_saude,
     },
   }
 }

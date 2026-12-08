@@ -36,6 +36,7 @@ export const DOCS = ler(path.join(REPO, 'supabase/2026-12-04-documentos-clinicos
 export const ETIQUETAS = ler(path.join(REPO, 'supabase/2026-12-04-etiquetas-consulta.sql'))
 export const PORTAL = ler(path.join(REPO, 'supabase/2026-12-04-portal-paciente.sql'))
 export const CUIDADOS = ler(path.join(REPO, 'supabase/2026-12-08-portal-cuidados.sql'))
+export const FICHA = ler(path.join(REPO, 'supabase/2026-12-08-portal-ficha.sql'))
 export const VOZ = ler(path.join(REPO, 'supabase/2026-12-03-comando-de-voz.sql'))
 export const BLOQUEIOS = ler(path.join(REPO, 'supabase/2026-12-07-bloqueios-agenda.sql'))
 // Colunas de clinics que o usuário pode alterar (lidas do código, sem importar TS).
@@ -1744,6 +1745,103 @@ await cenario('Bloqueios da agenda no banco da produção (antigo + entregas at�
   await rodar(db, BLOQUEIOS)
   await rodar(db, BLOQUEIOS)
   await verificarBloqueios(db, 'blq-prod')
+}, { precisaAntigo: true })
+
+// ── Portal: ficha de saúde (origem da anamnese, evento e gravação atômica) ──
+async function verificarFicha(db, pre) {
+  const { clinic: clA } = await cadastrar(db, `${pre}-a@exemplo.test`, { clinica: 'Clínica A' })
+  const { clinic: clB } = await cadastrar(db, `${pre}-b@exemplo.test`, { clinica: 'Clínica B' })
+  const novo = (cl) => valor(db, `INSERT INTO patients (clinic_id, name, phone, email) VALUES ($1, 'Paciente Ficha', '11900000000', 'a@b.co') RETURNING id`, [cl])
+  const pac = await novo(clA)
+  const outro = await novo(clA)
+  const pacB = await novo(clB)
+  const modelo = (cl) => valor(db, `INSERT INTO anamnesis_templates (clinic_id, name, questions) VALUES ($1, 'Modelo', '[]') RETURNING id`, [cl])
+  const modA = await modelo(clA)
+  const modB = await modelo(clB)
+  const planoA = await valor(db, `INSERT INTO insurance_plans (clinic_id, name) VALUES ($1, 'Convênio A') RETURNING id`, [clA])
+  const planoB = await valor(db, `INSERT INTO insurance_plans (clinic_id, name) VALUES ($1, 'Convênio B') RETURNING id`, [clB])
+
+  // anamnese antiga (sem origem) vale 'clinica'
+  const antiga = await valor(db, `INSERT INTO anamneses (clinic_id, patient_id, template_id, answers) VALUES ($1, $2, $3, '{}') RETURNING id`, [clA, pac, modA])
+  const alheia = await valor(db, `INSERT INTO anamneses (clinic_id, patient_id, template_id, answers) VALUES ($1, $2, $3, '{}') RETURNING id`, [clA, outro, modA])
+  confere('anamnese sem origem vale clinica e não aponta para nenhuma anterior',
+    (await um(db, 'SELECT source, unchanged_from FROM anamneses WHERE id = $1', [antiga]))?.source === 'clinica')
+
+  const dados = (extra = {}) => JSON.stringify({
+    phone: '11988887777', email: 'novo@exemplo.test',
+    address: { street: 'Rua Nova', city: 'Cidade' },
+    insurance_plan_id: planoA, insurance_card: 'ABC123', insurance_card_valid_until: '2030-01-31', ...extra,
+  })
+  const SQL = 'SELECT public.portal_salvar_ficha($1, $2, $3::jsonb, $4, $5::jsonb, $6, $7)'
+  const chama = (cl, p, d, t, resp, notas, unch) =>
+    comPapel(db, 'service_role', () => valor(db, SQL, [cl, p, d, t, resp, notas, unch]))
+  const estado = async () => JSON.stringify([
+    (await db.query('SELECT phone, email, address, insurance_plan_id, insurance_card, insurance_card_valid_until::text FROM patients WHERE id = $1', [pac])).rows,
+    (await db.query('SELECT count(*)::int AS n FROM anamneses')).rows,
+  ])
+
+  for (const papel of ['anon', 'authenticated']) {
+    await comPapel(db, papel, () => esperaErro(`${papel} não executa portal_salvar_ficha`,
+      db.query(SQL, [clA, pac, dados(), modA, '{}', null, null]), 'permission denied'))
+  }
+
+  // falhas não gravam nada
+  const antes = await estado()
+  await esperaErro('modelo de outra clínica: ficha_invalida',
+    chama(clA, pac, dados(), modB, '{}', null, null), 'ficha_invalida')
+  await esperaErro('anamnese anterior de outro paciente: ficha_invalida',
+    chama(clA, pac, dados(), modA, '{}', null, alheia), 'ficha_invalida')
+  await esperaErro('convênio de outra clínica: ficha_invalida',
+    chama(clA, pac, dados({ insurance_plan_id: planoB }), modA, '{}', null, null), 'ficha_invalida')
+  await esperaErro('paciente de outra clínica: ficha_invalida',
+    chama(clA, pacB, dados(), modA, '{}', null, null), 'ficha_invalida')
+  confere('nenhuma falha mudou o cadastro nem gravou anamnese', (await estado()) === antes)
+
+  // gravação feliz
+  const resp = JSON.stringify({ q1: 'sim' })
+  const id1 = await chama(clA, pac, dados(), modA, resp, 'obs', antiga)
+  const p = await um(db, `SELECT phone, email, address, insurance_plan_id, insurance_card, insurance_card_valid_until::text AS validade, name FROM patients WHERE id = $1`, [pac])
+  confere('grava os seis campos do cadastro e preserva o resto',
+    p.phone === '11988887777' && p.email === 'novo@exemplo.test' && p.address?.street === 'Rua Nova' &&
+    p.insurance_plan_id === planoA && p.insurance_card === 'ABC123' && p.validade === '2030-01-31' && p.name === 'Paciente Ficha', p)
+  const an = await um(db, 'SELECT source, ai_used, notes, unchanged_from, patient_id, clinic_id, template_id FROM anamneses WHERE id = $1', [id1])
+  confere('anamnese gravada com origem paciente, sem IA, com notas e anterior',
+    an?.source === 'paciente' && an.ai_used === false && an.notes === 'obs' && an.unchanged_from === antiga &&
+    an.patient_id === pac && an.clinic_id === clA && an.template_id === modA, an)
+
+  // idempotência: toque duplo
+  const id2 = await chama(clA, pac, dados(), modA, resp, 'obs', antiga)
+  confere('duas chamadas iguais seguidas: mesmo id e uma só anamnese do paciente',
+    id2 === id1 && (await valor(db, `SELECT count(*)::int FROM anamneses WHERE patient_id = $1 AND source = 'paciente'`, [pac])) === 1)
+  const id3 = await chama(clA, pac, dados(), modA, JSON.stringify({ q1: 'não' }), null, null)
+  confere('respostas diferentes gravam outra anamnese', id3 !== id1)
+
+  // Particular: nulos viram NULL
+  const id4 = await chama(clA, pac, dados({ address: null, insurance_plan_id: null, insurance_card: null, insurance_card_valid_until: null }), modA, JSON.stringify({ q1: 'x' }), null, null)
+  const q = await um(db, `SELECT address, insurance_plan_id, insurance_card, insurance_card_valid_until FROM patients WHERE id = $1`, [pac])
+  confere('convênio, carteirinha e validade nulos ficam NULL (e o endereço nulo também)',
+    !!id4 && q.address === null && q.insurance_plan_id === null && q.insurance_card === null && q.insurance_card_valid_until === null, q)
+
+  // evento
+  await db.query(`INSERT INTO portal_events (clinic_id, patient_id, kind) VALUES ($1, $2, 'ficha_enviada')`, [clA, pac])
+  confere("portal_events aceita kind = 'ficha_enviada'", (await valor(db, `SELECT count(*)::int FROM portal_events WHERE kind = 'ficha_enviada'`)) === 1)
+  await esperaErro('portal_events continua recusando kind desconhecido',
+    db.query(`INSERT INTO portal_events (clinic_id, patient_id, kind) VALUES ($1, $2, 'qualquer')`, [clA, pac]), 'violates check constraint')
+}
+
+await cenario('Portal: ficha de saúde (banco novo + arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_NOVO)
+  await rodar(db, FICHA)
+  await rodar(db, FICHA)
+  await verificarFicha(db, 'fic-novo')
+})
+
+await cenario('Portal: ficha de saúde no banco da produção (antigo + entregas até os cuidados; arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_ANTIGO)
+  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, VOZ, EXCLUIR, DOCS, ETIQUETAS, PORTAL, CUIDADOS]) await rodar(db, sql)
+  await rodar(db, FICHA)
+  await rodar(db, FICHA)
+  await verificarFicha(db, 'fic-prod')
 }, { precisaAntigo: true })
 
 console.log(`\n${ok} ok, ${falhas} falha(s)${SCHEMA_ANTIGO === null ? ' (cenários do banco antigo pulados)' : ''}`)

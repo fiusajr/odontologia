@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exibirCpfCnpj, exibirTelefone, mascaraCnpj, mascaraCpf, mascaraCpfCnpj, mascaraTelefone, soDigitos } from '@/lib/mascaras'
+import { digitosTelefone, exibirCpfCnpj, exibirTelefone, mascaraCnpj, mascaraCpf, mascaraCpfCnpj, mascaraTelefone, soDigitos } from '@/lib/mascaras'
 
 describe('soDigitos', () => {
   it('tira tudo que não é número', () => {
@@ -111,6 +111,21 @@ describe('exibirTelefone', () => {
   it('vazio fica vazio', () => {
     expect(exibirTelefone(null)).toBe('')
     expect(exibirTelefone('  ')).toBe('')
+  })
+})
+
+describe('digitosTelefone', () => {
+  it('só os dígitos, sem o 55 colado quando passa de 11', () => {
+    expect(digitosTelefone('(11) 98888-7777')).toBe('11988887777')
+    expect(digitosTelefone('5511988887777')).toBe('11988887777')
+    expect(digitosTelefone('+55 (11) 3333-4444')).toBe('1133334444')
+    expect(digitosTelefone('3333-4444')).toBe('33334444')
+    expect(digitosTelefone(null)).toBe('')
+  })
+
+  it('com texto junto não é reinterpretado: null', () => {
+    expect(digitosTelefone('11 3333-4444 ramal 2')).toBeNull()
+    expect(digitosTelefone('tel 11988887777')).toBeNull()
   })
 })
 

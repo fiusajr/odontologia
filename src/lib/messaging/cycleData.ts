@@ -158,5 +158,6 @@ export async function loadPlanInput(
     payments,
     budgets,
     portalLinks: new Map(), // preenchido pelo ciclo (links do portal)
+    fichaPendente: new Set(), // preenchido pelo ciclo (ficha de saúde nova/a revisar)
   }
 }

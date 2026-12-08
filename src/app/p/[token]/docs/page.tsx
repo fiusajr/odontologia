@@ -14,11 +14,11 @@ export default async function Page({ params }: PageProps<'/p/[token]/docs'>) {
     <ShellPortal token={token} sessao={sessao}>
       {cuidados.length === 0 ? (
         <p className="rounded-xl border border-linha bg-white p-4 text-xs text-tinta-3">
-          Aqui vão aparecer seus documentos e cuidados após os procedimentos.
+          Aqui vão aparecer os cuidados após os seus procedimentos.
         </p>
       ) : (
         <>
-          <h2 className="mx-0.5 text-[11px] font-semibold uppercase tracking-wide text-tinta-3">Cuidados após o procedimento</h2>
+          <h2 className="mx-0.5 text-[11px] font-semibold uppercase tracking-wide text-tinta-3">Cuidados</h2>
           <section className="rounded-xl border border-linha bg-white px-3 py-1">
             <ul>
               {cuidados.map((c) => (
