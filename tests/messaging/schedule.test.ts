@@ -36,7 +36,7 @@ function input(o: Partial<PlanInput> = {}): PlanInput {
   return {
     now: NOW, clinicId: 'c1', clinicName: 'Clínica X', cfg, settings: settings(),
     patients: new Map([['p1', patient()]]),
-    upcoming: [], lastCompleted: [], patientsWithFuture: new Set(), payments: [], budgets: [], portalLinks: new Map(), ...o,
+    upcoming: [], lastCompleted: [], patientsWithFuture: new Set(), payments: [], budgets: [], portalLinks: new Map(), fichaPendente: new Set(), ...o,
   }
 }
 const withPatient = (p: Partial<PatientRow>) => new Map([['p1', patient(p)]])
@@ -289,5 +289,36 @@ describe('planMessages - {portal}', () => {
     expect(i.body).not.toContain('Veja, confirme')
     expect(i.body).not.toContain('{portal}')
     expect(i.body).toBe(i.body.trimEnd())
+  })
+})
+
+describe('planMessages - linha da ficha de saúde', () => {
+  const LINHA = '\n\nAntes da consulta, atualize sua ficha de saúde: https://x/p/tok/ficha'
+  const so = (t: MessageType) => settings({ confirmation: false, reminder: false, recall: false, birthday: false, charge: false, payment_due: false, budget_reminder: false, [t]: true })
+  const links = new Map([['p1', 'https://x/p/tok']])
+  const pend = new Set(['p1'])
+  const conf = () => appt({ start_time: '2026-11-03T14:00:00Z' })
+
+  it('confirmação de paciente pendente com link termina com a linha', () => {
+    const [i] = planMessages(input({ settings: so('confirmation'), upcoming: [conf()], portalLinks: links, fichaPendente: pend }))
+    expect(i.body.endsWith(LINHA)).toBe(true)
+  })
+  it('sem link: sem a linha', () => {
+    const [i] = planMessages(input({ settings: so('confirmation'), upcoming: [conf()], fichaPendente: pend }))
+    expect(i.body).not.toContain('ficha de saúde')
+  })
+  it('paciente fora do conjunto: sem a linha', () => {
+    const [i] = planMessages(input({ settings: so('confirmation'), upcoming: [conf()], portalLinks: links }))
+    expect(i.body).not.toContain('ficha de saúde')
+  })
+  it('lembrete nunca leva a linha', () => {
+    const [i] = planMessages(input({ settings: so('reminder'), upcoming: [appt({ status: 'confirmed', start_time: '2026-11-03T14:00:00Z' })], portalLinks: links, fichaPendente: pend }))
+    expect(i.type).toBe('reminder')
+    expect(i.body).not.toContain('ficha de saúde')
+  })
+  it('modelo de confirmação sem {portal}: a linha aparece', () => {
+    const st = so('confirmation').map((s) => ({ ...s, template: s.type === 'confirmation' ? 'Oi {paciente}' : s.template }))
+    const [i] = planMessages(input({ settings: st, upcoming: [conf()], portalLinks: links, fichaPendente: pend }))
+    expect(i.body.endsWith(LINHA)).toBe(true)
   })
 })
