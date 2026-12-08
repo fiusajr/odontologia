@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AnamnesisTemplate } from '@/types'
 import { createPortalDeps } from '../repo'
 import type { CadastroPortal, FichaDeps, UltimaAnamnese } from './envio'
+import { normalizarEndereco } from './validar'
 
 function check(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
@@ -42,7 +43,9 @@ export function createFichaDeps(admin: SupabaseClient): FichaDeps {
         .eq('clinic_id', clinicId)
         .single()
       check(error)
-      return data as unknown as CadastroPortal
+      // Cadastro antigo ou importado: endereço sempre com as 7 chaves em texto (o formulário e o envio contam com isso).
+      const c = data as unknown as CadastroPortal
+      return { ...c, address: normalizarEndereco(c.address) }
     },
     async convenios(clinicId) {
       const { data, error } = await admin

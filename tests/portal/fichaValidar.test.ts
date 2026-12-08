@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { lerEnvioFicha } from '@/lib/portal/ficha/validar'
+import { errosCadastro, lerEnvioFicha, normalizarEndereco } from '@/lib/portal/ficha/validar'
 import type { AnamnesisQuestion } from '@/types'
 
 const T = '11111111-1111-4111-8111-111111111111'
@@ -51,6 +51,14 @@ describe('lerEnvioFicha', () => {
     expect(ler(corpo({ dados: { phone: '119888877' } }))).toBeNull()
     expect(ler(corpo({ dados: { phone: '' } }))?.dados.phone).toBeNull()
     expect(ler(corpo({ dados: { phone: 5 } }))).toBeNull()
+  })
+  it('telefone com o 55 do país colado: grava sem o 55', () => {
+    expect(ler(corpo({ dados: { phone: '5511988887777' } }))?.dados.phone).toBe('11988887777')
+    expect(ler(corpo({ dados: { phone: '+55 (11) 3333-4444' } }))?.dados.phone).toBe('1133334444')
+  })
+  it('telefone com texto junto ou sem DDD é recusado, nunca reinterpretado', () => {
+    expect(ler(corpo({ dados: { phone: '11 3333-4444 ramal 2' } }))).toBeNull()
+    expect(ler(corpo({ dados: { phone: '3333-4444' } }))).toBeNull()
   })
   it('e-mail', () => {
     expect(ler(corpo({ dados: { email: 'sem-arroba' } }))).toBeNull()
@@ -109,5 +117,52 @@ describe('lerEnvioFicha', () => {
     expect(ler(corpo({ ficha: { nada_mudou: 'true' } }))).toBeNull()
     expect(ler(corpo({ ficha: { revisada_id: 'x' } }))).toBeNull()
     expect(ler(corpo({ ficha: { revisada_id: undefined } }))?.ficha.revisada_id).toBeNull()
+  })
+})
+
+describe('errosCadastro (a mesma regra no passo 1 e no servidor)', () => {
+  const ok = {
+    phone: '(11) 98888-7777', email: 'a@b.com',
+    address: { street: 'Rua A', number: '10', complement: '', neighborhood: 'Centro', city: 'SP', state: 'sp', zip: '01310-100' },
+    insurance_plan_id: PLANO, insurance_card: '123', insurance_card_valid_until: '2027-01-31',
+  }
+  const end = (patch: Record<string, string>) => ({ ...ok, address: { ...ok.address, ...patch } })
+
+  it('cadastro válido ou todo vazio: sem erros', () => {
+    expect(errosCadastro(ok)).toEqual({})
+    expect(errosCadastro({ phone: null, email: null, address: null, insurance_plan_id: null, insurance_card: null, insurance_card_valid_until: null })).toEqual({})
+    expect(errosCadastro({ ...ok, phone: '5511988887777' })).toEqual({})
+  })
+  it('uma mensagem por campo inválido', () => {
+    expect(errosCadastro({ ...ok, phone: '3333-4444' })).toEqual({ phone: 'Telefone inválido. Use DDD + número.' })
+    expect(errosCadastro({ ...ok, phone: '11 3333-4444 ramal 2' })).toEqual({ phone: 'Telefone inválido. Use DDD + número.' })
+    expect(errosCadastro({ ...ok, email: 'a@b' })).toEqual({ email: 'E-mail inválido.' })
+    expect(errosCadastro(end({ zip: '1310100' }))).toEqual({ zip: 'CEP deve ter 8 números.' })
+    expect(errosCadastro(end({ state: 'São Paulo' }))).toEqual({ state: 'UF deve ter 2 letras.' })
+    expect(errosCadastro(end({ street: 'x'.repeat(121) }))).toEqual({ street: 'Use até 120 caracteres.' })
+    expect(errosCadastro({ ...ok, insurance_card: 'x'.repeat(31) })).toEqual({ insurance_card: 'Carteirinha com até 30 caracteres.' })
+    expect(errosCadastro({ ...ok, insurance_card_valid_until: '2026-02-30' })).toEqual({ insurance_card_valid_until: 'Validade inválida.' })
+  })
+  it('Particular não confere carteirinha nem validade (são descartadas)', () => {
+    expect(errosCadastro({ ...ok, insurance_plan_id: null, insurance_card: 'x'.repeat(31), insurance_card_valid_until: 'x' })).toEqual({})
+  })
+})
+
+describe('normalizarEndereco (cadastro antigo vindo do banco)', () => {
+  it('preenche as 7 chaves e transforma número em texto', () => {
+    expect(normalizarEndereco({ street: 'Rua A', number: 12, zip: '1310100' })).toEqual({
+      street: 'Rua A', number: '12', complement: '', neighborhood: '', city: '', state: '', zip: '1310100',
+    })
+  })
+  it('valor que não é texto nem número vira vazio; sem nada, null', () => {
+    expect(normalizarEndereco({ street: { x: 1 }, city: 'SP' })?.street).toBe('')
+    expect(normalizarEndereco({})).toBeNull()
+    expect(normalizarEndereco(null)).toBeNull()
+    expect(normalizarEndereco(['x'])).toBeNull()
+  })
+  it('endereço gravado como texto solto vai para a rua (não some no envio)', () => {
+    expect(normalizarEndereco(' Rua A, 10 ')).toEqual({
+      street: 'Rua A, 10', number: '', complement: '', neighborhood: '', city: '', state: '', zip: '',
+    })
   })
 })

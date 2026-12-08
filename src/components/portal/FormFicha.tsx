@@ -3,9 +3,8 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import type { AnamnesisQuestion } from '@/types'
-import { mascaraTelefone } from '@/lib/mascaras'
-import type { DadosCadastro } from '@/lib/portal/ficha/validar'
-import { montarCorpoEnvio } from '@/lib/portal/ficha/cliente'
+import { errosCadastro, type DadosCadastro } from '@/lib/portal/ficha/validar'
+import { ENDERECO_VAZIO, dadosIniciais, montarCorpoEnvio, telefoneDigitado } from '@/lib/portal/ficha/cliente'
 
 type Props = {
   token: string
@@ -19,15 +18,15 @@ type Props = {
   revisadaId: string | null
 }
 
-const ENDERECO_VAZIO = { street: '', number: '', complement: '', neighborhood: '', city: '', state: '', zip: '' }
 const CAMPO = 'w-full rounded-lg border border-linha bg-white px-3 py-2 text-sm text-tinta focus:outline-none focus:ring-2 focus:ring-petroleo'
 const BOTAO = 'rounded-lg bg-petroleo px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50'
 
-function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
+function Linha({ rotulo, erro, children }: { rotulo: string; erro?: string; children: React.ReactNode }) {
   return (
     <label className="block">
       <span className="mb-1 block text-[11px] font-semibold text-tinta-3">{rotulo}</span>
       {children}
+      {erro && <span className="mt-1 block text-[11px] font-medium text-gengiva-escuro">{erro}</span>}
     </label>
   )
 }
@@ -44,13 +43,21 @@ function Fixo({ rotulo, valor }: { rotulo: string; valor: string }) {
 export default function FormFicha(p: Props) {
   const [aberta, setAberta] = useState(p.kind !== 'em_dia')
   const [passo, setPasso] = useState<1 | 2>(1)
-  const [dados, setDados] = useState<DadosCadastro>({ ...p.dados, address: p.dados.address ?? ENDERECO_VAZIO })
+  const [dados, setDados] = useState<DadosCadastro>(() => dadosIniciais(p.dados))
+  // Depois do primeiro "Continuar", os erros do passo 1 acompanham o que o paciente digita.
+  const [conferir, setConferir] = useState(false)
   const [respostas, setRespostas] = useState<Record<string, string>>(p.respostas)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [feito, setFeito] = useState(false)
   const revisao = p.revisadaId !== null
   const end = dados.address ?? ENDERECO_VAZIO
+  const erros = conferir ? errosCadastro(dados) : {}
+
+  function continuar() {
+    setConferir(true)
+    if (Object.keys(errosCadastro(dados)).length === 0) setPasso(2)
+  }
 
   const setDado = (patch: Partial<DadosCadastro>) => setDados((d) => ({ ...d, ...patch }))
   const setEnd = (patch: Partial<typeof ENDERECO_VAZIO>) => setDados((d) => ({ ...d, address: { ...(d.address ?? ENDERECO_VAZIO), ...patch } }))
@@ -120,35 +127,35 @@ export default function FormFicha(p: Props) {
           <Fixo rotulo="WhatsApp" valor={p.somenteLeitura.whatsapp} />
           <p className="text-[11px] text-tinta-3">Para mudar, fale com a clínica</p>
         </div>
-        <Linha rotulo="Telefone">
-          <input type="tel" inputMode="tel" value={mascaraTelefone(dados.phone)} onChange={(e) => setDado({ phone: mascaraTelefone(e.target.value) })} className={CAMPO} />
+        <Linha rotulo="Telefone" erro={erros.phone}>
+          <input type="tel" inputMode="tel" value={dados.phone ?? ''} onChange={(e) => setDado({ phone: telefoneDigitado(e.target.value) })} aria-invalid={!!erros.phone} className={CAMPO} />
         </Linha>
-        <Linha rotulo="E-mail">
-          <input type="email" maxLength={254} value={dados.email ?? ''} onChange={(e) => setDado({ email: e.target.value })} className={CAMPO} />
+        <Linha rotulo="E-mail" erro={erros.email}>
+          <input type="email" maxLength={254} value={dados.email ?? ''} onChange={(e) => setDado({ email: e.target.value })} aria-invalid={!!erros.email} className={CAMPO} />
         </Linha>
-        <Linha rotulo="CEP">
-          <input inputMode="numeric" maxLength={9} value={end.zip} onChange={(e) => setEnd({ zip: e.target.value })} className={CAMPO} />
+        <Linha rotulo="CEP" erro={erros.zip}>
+          <input inputMode="numeric" maxLength={9} value={end.zip} aria-invalid={!!erros.zip} onChange={(e) => setEnd({ zip: e.target.value })} className={CAMPO} />
         </Linha>
-        <Linha rotulo="Rua">
-          <input maxLength={120} value={end.street} onChange={(e) => setEnd({ street: e.target.value })} className={CAMPO} />
+        <Linha rotulo="Rua" erro={erros.street}>
+          <input maxLength={120} value={end.street} aria-invalid={!!erros.street} onChange={(e) => setEnd({ street: e.target.value })} className={CAMPO} />
         </Linha>
         <div className="grid grid-cols-2 gap-2">
-          <Linha rotulo="Número">
-            <input maxLength={120} value={end.number} onChange={(e) => setEnd({ number: e.target.value })} className={CAMPO} />
+          <Linha rotulo="Número" erro={erros.number}>
+            <input maxLength={120} value={end.number} aria-invalid={!!erros.number} onChange={(e) => setEnd({ number: e.target.value })} className={CAMPO} />
           </Linha>
-          <Linha rotulo="Complemento">
-            <input maxLength={120} value={end.complement} onChange={(e) => setEnd({ complement: e.target.value })} className={CAMPO} />
+          <Linha rotulo="Complemento" erro={erros.complement}>
+            <input maxLength={120} value={end.complement} aria-invalid={!!erros.complement} onChange={(e) => setEnd({ complement: e.target.value })} className={CAMPO} />
           </Linha>
         </div>
-        <Linha rotulo="Bairro">
-          <input maxLength={120} value={end.neighborhood} onChange={(e) => setEnd({ neighborhood: e.target.value })} className={CAMPO} />
+        <Linha rotulo="Bairro" erro={erros.neighborhood}>
+          <input maxLength={120} value={end.neighborhood} aria-invalid={!!erros.neighborhood} onChange={(e) => setEnd({ neighborhood: e.target.value })} className={CAMPO} />
         </Linha>
         <div className="grid grid-cols-[1fr_5rem] gap-2">
-          <Linha rotulo="Cidade">
-            <input maxLength={120} value={end.city} onChange={(e) => setEnd({ city: e.target.value })} className={CAMPO} />
+          <Linha rotulo="Cidade" erro={erros.city}>
+            <input maxLength={120} value={end.city} aria-invalid={!!erros.city} onChange={(e) => setEnd({ city: e.target.value })} className={CAMPO} />
           </Linha>
-          <Linha rotulo="UF">
-            <input maxLength={2} value={end.state} onChange={(e) => setEnd({ state: e.target.value.toUpperCase() })} className={CAMPO} />
+          <Linha rotulo="UF" erro={erros.state}>
+            <input maxLength={2} value={end.state} aria-invalid={!!erros.state} onChange={(e) => setEnd({ state: e.target.value.toUpperCase() })} className={CAMPO} />
           </Linha>
         </div>
         <Linha rotulo="Convênio">
@@ -159,15 +166,18 @@ export default function FormFicha(p: Props) {
         </Linha>
         {dados.insurance_plan_id && (
           <>
-            <Linha rotulo="Carteirinha">
-              <input maxLength={30} value={dados.insurance_card ?? ''} onChange={(e) => setDado({ insurance_card: e.target.value })} className={CAMPO} />
+            <Linha rotulo="Carteirinha" erro={erros.insurance_card}>
+              <input maxLength={30} value={dados.insurance_card ?? ''} aria-invalid={!!erros.insurance_card} onChange={(e) => setDado({ insurance_card: e.target.value })} className={CAMPO} />
             </Linha>
-            <Linha rotulo="Validade da carteirinha">
-              <input type="date" value={dados.insurance_card_valid_until ?? ''} onChange={(e) => setDado({ insurance_card_valid_until: e.target.value })} className={CAMPO} />
+            <Linha rotulo="Validade da carteirinha" erro={erros.insurance_card_valid_until}>
+              <input type="date" value={dados.insurance_card_valid_until ?? ''} aria-invalid={!!erros.insurance_card_valid_until} onChange={(e) => setDado({ insurance_card_valid_until: e.target.value })} className={CAMPO} />
             </Linha>
           </>
         )}
-        <button type="button" onClick={() => setPasso(2)} className={`${BOTAO} w-full`}>Continuar</button>
+        {Object.keys(erros).length > 0 && (
+          <p role="alert" className="text-sm text-gengiva-escuro">Confira os campos marcados.</p>
+        )}
+        <button type="button" onClick={continuar} className={`${BOTAO} w-full`}>Continuar</button>
       </section>
     )
   }
