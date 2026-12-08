@@ -13,7 +13,7 @@ export interface MessageSetting {
   type: MessageType
   enabled: boolean
   template: string
-  config: { offset_hours?: number; offset_months?: number; offset_days?: number[] }
+  config: { offset_hours?: number; offset_months?: number; offset_days?: number[]; google_url?: string }
 }
 
 export interface PatientRow {

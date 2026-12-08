@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   validateConfig, configToForm, KIND_LABELS, STATUS_LABELS, REPLY_LABELS, buildPreviewContext, insertAtCursor,
-  errorLabel, formatWhatsAppPhone,
+  errorLabel, formatWhatsAppPhone, validarCartao, GOOGLE_AVISO, GOOGLE_AJUDA, GOOGLE_ERRO, MODELO_SEM_AVALIACAO,
 } from '@/components/mensagens/helpers'
 
 describe('validateConfig', () => {
@@ -123,5 +123,38 @@ describe('formatWhatsAppPhone', () => {
   it('vazio e formatos desconhecidos', () => {
     expect(formatWhatsAppPhone(null)).toBe('')
     expect(formatWhatsAppPhone('123')).toBe('123')
+  })
+})
+
+describe('cartão review (avaliação)', () => {
+  const GOOGLE = 'https://g.page/r/clinica/review'
+  it('textos fixos', () => {
+    expect(GOOGLE_AJUDA).toBe("No Perfil da Empresa no Google, toque em 'Pedir avaliações' e copie o link.")
+    expect(GOOGLE_AVISO).toBe('Cole o link do Google para convidar os pacientes a avaliar a clínica.')
+    expect(GOOGLE_ERRO).toBe('Use um link que comece com https://')
+    expect(MODELO_SEM_AVALIACAO).toBe('O modelo precisa ter {avaliacao}.')
+  })
+  it('validateConfig: http:// é recusado com o erro fixo', () => {
+    expect(validateConfig('review', { offset: '', days: [], googleUrl: 'http://x' })).toEqual({ ok: false, error: 'Use um link que comece com https://' })
+    expect(validateConfig('review', { offset: '', days: [], googleUrl: `https://${'a'.repeat(500)}` }).ok).toBe(false)
+  })
+  it('validateConfig: vazio é aceito, sem link', () => {
+    expect(validateConfig('review', { offset: '', days: [], googleUrl: '' })).toEqual({ ok: true, config: {} })
+    expect(validateConfig('review', { offset: '', days: [], googleUrl: '   ' })).toEqual({ ok: true, config: {} })
+    expect(validateConfig('review', { offset: '', days: [] })).toEqual({ ok: true, config: {} })
+  })
+  it('validateConfig: link https é gravado em google_url, sem espaços nas pontas', () => {
+    expect(validateConfig('review', { offset: '', days: [], googleUrl: ` ${GOOGLE} ` })).toEqual({ ok: true, config: { google_url: GOOGLE } })
+  })
+  it('configToForm traz o link salvo', () => {
+    expect(configToForm('review', { google_url: GOOGLE }).googleUrl).toBe(GOOGLE)
+    expect(configToForm('review', {}).googleUrl).toBe('')
+  })
+  it('salvar review sem {avaliacao} no modelo devolve o erro fixo', () => {
+    expect(validarCartao('review', 'Olá, {paciente}!', { offset: '', days: [], googleUrl: GOOGLE })).toEqual({ ok: false, error: 'O modelo precisa ter {avaliacao}.' })
+    expect(validarCartao('review', 'Avalie: {avaliacao}', { offset: '', days: [], googleUrl: GOOGLE })).toEqual({ ok: true, config: { google_url: GOOGLE } })
+  })
+  it('outros tipos não exigem {avaliacao}', () => {
+    expect(validarCartao('birthday', 'Parabéns, {paciente}!', { offset: '', days: [] })).toEqual({ ok: true, config: {} })
   })
 })

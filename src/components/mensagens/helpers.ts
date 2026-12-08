@@ -1,5 +1,6 @@
 import { buildContext } from '@/lib/messaging/templates'
 import { todayYmd, zonedDateTime } from '@/lib/messaging/time'
+import { googleUrlValida, modeloValido } from '@/lib/avaliacao/regras'
 import type { MessageKind, MessageSetting, MessageStatus, MessageType, TemplateContext } from '@/lib/messaging/types'
 
 export const DEFAULT_TZ = 'America/Sao_Paulo'
@@ -112,7 +113,13 @@ export function formatWhatsAppPhone(raw: string | null | undefined): string {
 export interface ConfigForm {
   offset: string // horas / meses (confirmation, reminder, recall)
   days: string[] // charge: dois campos
+  googleUrl?: string // review: link de avaliação do Google
 }
+
+export const GOOGLE_AJUDA = "No Perfil da Empresa no Google, toque em 'Pedir avaliações' e copie o link."
+export const GOOGLE_AVISO = 'Cole o link do Google para convidar os pacientes a avaliar a clínica.'
+export const GOOGLE_ERRO = 'Use um link que comece com https://'
+export const MODELO_SEM_AVALIACAO = 'O modelo precisa ter {avaliacao}.'
 
 export type ConfigResult =
   | { ok: true; config: MessageSetting['config'] }
@@ -159,8 +166,12 @@ export function validateConfig(type: MessageType, form: ConfigForm): ConfigResul
     case 'birthday':
     case 'budget':
     case 'care':
-    case 'review':
       return { ok: true, config: {} }
+    case 'review': {
+      const url = (form.googleUrl ?? '').trim()
+      if (url === '') return { ok: true, config: {} }
+      return googleUrlValida(url) ? { ok: true, config: { google_url: url } } : { ok: false, error: GOOGLE_ERRO }
+    }
     case 'budget_reminder': {
       const nums = form.days.map((d) => parseIntInRange(d, 1, 60))
       if (nums.length === 0 || nums.some((n) => n === null)) {
@@ -169,6 +180,12 @@ export function validateConfig(type: MessageType, form: ConfigForm): ConfigResul
       return { ok: true, config: { offset_days: [...new Set(nums as number[])].sort((a, b) => a - b) } }
     }
   }
+}
+
+/** Validação do cartão ao salvar: o modelo de `review` precisa de {avaliacao}; depois, a config. */
+export function validarCartao(type: MessageType, template: string, form: ConfigForm): ConfigResult {
+  if (type === 'review' && !modeloValido(template)) return { ok: false, error: MODELO_SEM_AVALIACAO }
+  return validateConfig(type, form)
 }
 
 /** Valores iniciais dos campos do formulário a partir da config salva. */
@@ -187,6 +204,7 @@ export function configToForm(type: MessageType, config: MessageSetting['config']
   }
   if (type === 'confirmation') return { offset: String(config.offset_hours ?? 24), days: [] }
   if (type === 'reminder') return { offset: String(config.offset_hours ?? 2), days: [] }
+  if (type === 'review') return { offset: '', days: [], googleUrl: typeof config.google_url === 'string' ? config.google_url : '' }
   return { offset: '', days: [] }
 }
 
