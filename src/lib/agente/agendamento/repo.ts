@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizeWorkingHours } from './config'
 import type { AgendaDeps } from './executar'
+import { ocupadosDosBloqueios } from '@/lib/agenda/bloqueios'
 
 function check(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
@@ -11,7 +12,7 @@ const ERROS_RPC = ['HORARIO_OCUPADO', 'CONSULTA_INVALIDA', 'LIMITE_PORTAL'] as c
 export function createAgendaDeps(admin: SupabaseClient): AgendaDeps {
   return {
     async carregar(clinicId, from, to) {
-      const [profRes, apRes] = await Promise.all([
+      const [profRes, apRes, blRes] = await Promise.all([
         admin.from('professionals').select('id, name, working_hours, whatsapp_booking').eq('clinic_id', clinicId).order('name'),
         admin
           .from('appointments')
@@ -20,11 +21,19 @@ export function createAgendaDeps(admin: SupabaseClient): AgendaDeps {
           .lt('start_time', to.toISOString())
           .gt('end_time', from.toISOString())
           .not('status', 'in', '(cancelled,no_show)'),
+        admin
+          .from('agenda_blocks')
+          .select('professional_id, start_time, end_time')
+          .eq('clinic_id', clinicId)
+          .lt('start_time', to.toISOString())
+          .gt('end_time', from.toISOString()),
       ])
       check(profRes.error)
       check(apRes.error)
+      check(blRes.error)
       const profs = (profRes.data ?? []) as { id: string; name: string; working_hours: unknown; whatsapp_booking: boolean | null }[]
       const aps = (apRes.data ?? []) as { professional_id: string; start_time: string; end_time: string }[]
+      const blocos = (blRes.data ?? []) as { professional_id: string | null; start_time: string; end_time: string }[]
       return {
         profissionais: profs.map((p) => ({
           id: p.id,
@@ -32,7 +41,10 @@ export function createAgendaDeps(admin: SupabaseClient): AgendaDeps {
           workingHours: normalizeWorkingHours(p.working_hours),
           whatsappBooking: p.whatsapp_booking === true,
         })),
-        ocupados: aps.map((a) => ({ professional_id: a.professional_id, start: a.start_time, end: a.end_time })),
+        ocupados: [
+          ...aps.map((a) => ({ professional_id: a.professional_id, start: a.start_time, end: a.end_time })),
+          ...ocupadosDosBloqueios(blocos, profs.map((p) => p.id)),
+        ],
       }
     },
 
