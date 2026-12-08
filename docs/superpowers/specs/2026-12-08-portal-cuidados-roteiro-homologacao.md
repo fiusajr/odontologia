@@ -36,6 +36,7 @@ Regras do recurso (para conferir mais adiante):
 - [ ] WhatsApp da clínica de teste conectado.
 - [ ] Ter um celular com navegador (de preferência um iPhone e um Android).
 - [ ] Ter, para pelo menos um material de estoque, a baixa de material configurada no procedimento "Exo 48" (para testar a ordem baixa, depois aviso).
+- [ ] Para a seção D: a **IA conectada** na clínica de teste (o botão "Organizar com IA" só aparece com a IA conectada) e, para o paciente de teste 1, os tratamentos **Exo 48**, **Exo 38** e **Implante 36** já cadastrados na aba Tratamentos como **planejado ou em andamento** (a IA só sugere "Concluir tratamento ..." para tratamento que ainda não está concluído).
 
 ## A. SQL na homologação
 
@@ -76,23 +77,25 @@ Use o paciente de teste 1 (com data de nascimento e telefone seu). Dentro do pro
 
 ## D. Evolução
 
-Use o paciente de teste 1. Abrir a **evolução** de uma consulta (no fim da consulta) e, na lista de procedimentos, marcar **duas extrações** ("Exo 48" e "Exo 38") e **um implante** ("Implante 36") como concluídos, **de uma vez**, com baixa de material em pelo menos um deles.
+Use o paciente de teste 1. Na evolução, o tratamento só é concluído por **sugestões da IA**: salvar a evolução com o botão "Salvar" simples **não conclui nada** e, por isso, **não gera aviso de cuidados**.
 
-- [ ] Salvar a evolução. A baixa de material abre primeiro (uma de cada vez, se houver mais de uma). Nenhum aviso de cuidados aparece enquanto a baixa está aberta.
+- [ ] Abrir a **evolução** de uma consulta do paciente. No campo de texto, descrever, por exemplo: "Realizada exodontia dos dentes 48 e 38 e instalação do implante 36." Clicar em **Organizar com IA**. Aparece a caixa **"Sugestões da IA"** com itens como "Concluir tratamento Exo 48", "Concluir tratamento Exo 38" e "Concluir tratamento Implante 36" (a redação exata muda). **Marcar** as caixas dessas três sugestões.
+- [ ] O botão passa a dizer **"Salvar e aplicar 3 sugestões"**. Clicar. A baixa de material abre primeiro (uma de cada vez, se houver mais de uma). Nenhum aviso de cuidados aparece enquanto a baixa está aberta.
 - [ ] Depois das baixas aparecem **dois avisos, um de cada vez** (nunca os dois juntos): **Extração** (uma só pergunta para as duas extrações) e **Implante**. Não aparecem três.
 - [ ] Enviar os dois: **duas mensagens** chegam no WhatsApp (uma por guia). A evolução fecha e a agenda atualiza só depois do último aviso.
-- [ ] Repetir com um tratamento criado **já concluído** dentro da própria evolução (tratamento novo): também gera o aviso.
+- [ ] Repetir com uma sugestão **"Lançar tratamento: ... (concluído)"** (tratamento novo, já concluído dentro da própria evolução, por exemplo "Exo 18"): também gera o aviso.
+- [ ] Confirmar o contrário: numa evolução salva só com **"Salvar"** (sem sugestões marcadas), nenhum aviso de cuidados aparece.
 - [ ] Se não houver nenhuma baixa de material, os avisos aparecem logo depois de salvar. Se o aviso demorar, ele espera **no máximo 2,5 segundos** depois da última baixa; se chegar depois disso, é descartado (nesse caso, usar o botão manual da seção H).
-- [ ] **Ok Dental (voz).** Ligar o Ok Dental, e ditar uma evolução que conclua uma extração. Na faixa de pendências aparece **"cuidados (n)"** e o botão **Enviar cuidados**. Clicar: envia, a pendência some e a mensagem chega no WhatsApp.
-- [ ] Repetir a voz e clicar no **"x"** da pendência de cuidados: dispensa sem enviar.
+- [ ] **Ok Dental (voz).** Ligar o Ok Dental, e ditar uma evolução que gere a sugestão de concluir uma extração (a voz usa a mesma organização por IA; aplicar as sugestões marcadas). Na faixa de pendências aparece **"cuidados (n)"** e o botão **Enviar cuidados**. Clicar: envia, a pendência some e a mensagem chega no WhatsApp.
+- [ ] Repetir a voz e clicar no **"x"** da faixa: dispensa sem enviar. Atenção: o "x" **limpa todas as pendências daquele paciente** (baixa de material e retorno também, não só os cuidados).
 - [ ] Quando só sobra a pendência de cuidados, a faixa continua aparecendo até resolver (e some depois).
 - [ ] Usuário **sem permissão de escrita no prontuário** (ex.: perfil só de leitura): conclui o que for permitido (ou nem consegue concluir), **nenhum aviso aparece e nenhum erro** aparece.
 
 ## E. Modo automático ligado
 
 - [ ] Em **Configurações > Portal do paciente**, ligar **Enviar cuidados automaticamente ao concluir o procedimento** e clicar em **Salvar** do portal (aparece "Salvo"). Recarregar: continua ligado.
-- [ ] Na aba Tratamentos, concluir um novo "Exo 18": **nenhuma pergunta** é feita. Aparece no canto o aviso **"Cuidados de Extração enviados para <primeiro nome>."** (some em uns 5 segundos) e a mensagem chega no WhatsApp. Se houver baixa de material aberta ao mesmo tempo, o aviso do canto pode aparecer por cima: é esperado.
-- [ ] Repetir na evolução com duas extrações e um implante: **duas mensagens**, dois avisos de canto (um por guia), nenhuma pergunta.
+- [ ] Na aba Tratamentos, concluir um novo "Exo 18": **nenhuma pergunta** é feita. Aparece no canto o aviso **"Cuidados de Extração enviados para <primeiro nome>."** (some em uns 5 segundos) e a mensagem chega no WhatsApp. Se houver baixa de material aberta, o aviso do canto **espera a baixa fechar** para aparecer.
+- [ ] Repetir na evolução (Organizar com IA, marcar as sugestões de duas extrações e um implante e "Salvar e aplicar"; aqui o aviso do canto pode aparecer imediatamente, mesmo com baixa aberta): **duas mensagens**, dois avisos de canto (um por guia), nenhuma pergunta.
 - [ ] Ok Dental em modo automático: ditar a conclusão de uma extração: envia direto, mostra o aviso do canto e **não cria pendência** na faixa.
 - [ ] Concluir de novo o mesmo tratamento: não repete mensagem nem aviso.
 - [ ] **Desligar** o modo automático e salvar: volta a perguntar (seção C).
@@ -102,9 +105,9 @@ Use o paciente de teste 1. Abrir a **evolução** de uma consulta (no fim da con
 Em cada caso, concluir um tratamento que case com um guia (modo aviso) e clicar em **Enviar**.
 
 - [ ] **WhatsApp desconectado** (desconectar na clínica de teste): aparece **"Cuidados salvos no portal, mas o WhatsApp não foi enviado."** e o botão **Copiar link**. Colar o link e conferir que é `/p/...` sem nome nem telefone. No portal (seção G) o cuidado aparece. Reconectar o WhatsApp.
-- [ ] **Paciente sem data de nascimento** (paciente de teste 2): o aviso/ficha mostra **"Paciente sem acesso ao portal."** e o botão **Copiar texto dos cuidados**. Colar o texto: é o corpo do guia, completo. **Nada** é gravado para esse paciente (ele não tem cuidados no portal).
+- [ ] **Paciente sem data de nascimento** (paciente de teste 2): o aviso/ficha mostra **"Paciente sem acesso ao portal."** e o botão **Copiar texto dos cuidados**. Colar o texto: é o título e o corpo do guia, completos. **Nada** é gravado para esse paciente (ele não tem cuidados no portal).
 - [ ] **Modelo `care` desligado**: em **Mensagens > Automáticas**, desligar "Cuidados após o procedimento" e salvar. Concluir um tratamento e enviar: aparece **"Cuidados salvos no portal, mas o WhatsApp não foi enviado."** (nenhuma mensagem no WhatsApp) e, no portal do paciente, o cuidado aparece. Ligar o modelo de novo.
-- [ ] **Portal desligado** em Configurações: concluir um tratamento que case: **nenhum aviso** (o recurso fica quieto). Na ficha, o botão **Enviar cuidados** fica **desabilitado**. Ligar o portal de novo.
+- [ ] **Portal desligado** em Configurações: concluir um tratamento que case: **nenhum aviso** (o recurso fica quieto). Na ficha, o cartão **Portal do paciente** **não aparece** (e, com ele, o botão Enviar cuidados). Ligar o portal de novo.
 - [ ] **Paciente sem telefone**: o cuidado é salvo no portal e a tela mostra "Cuidados salvos no portal…" com **Copiar link**.
 
 ## G. No celular: o caminho do paciente
@@ -126,10 +129,11 @@ No prontuário do paciente 1, cartão **Portal do paciente**.
 
 - [ ] Aparece o botão **Enviar cuidados** junto dos outros botões do portal.
 - [ ] Clicar: abre, ali mesmo, a lista dos guias **ativos** (guia inativo não aparece).
-- [ ] Escolher "Extração" e enviar: aparece **"Cuidados enviados."** e a mensagem chega no WhatsApp. O reenvio manual do mesmo guia é permitido (gera outro cuidado no portal).
+- [ ] Clicar no título do guia ("Extração"): o envio é **imediato**, num clique só, sem confirmação. Resultado: **"Cuidados enviados."** e a mensagem chega no WhatsApp. O reenvio manual do mesmo guia é permitido (gera outro cuidado no portal).
 - [ ] Com o WhatsApp desconectado: **"Cuidados salvos no portal…"** com **Copiar link**.
 - [ ] No paciente 2 (sem data de nascimento): **"Paciente sem acesso ao portal."** com **Copiar texto dos cuidados**.
-- [ ] Com o portal desligado na clínica: o botão fica **desabilitado**.
+- [ ] Com o portal desligado na clínica: o cartão **Portal do paciente** **não aparece** na ficha (então não há botão Enviar cuidados).
+- [ ] Modo automático com paciente **sem acesso ao portal** (sem data de nascimento): aparece o aviso "<nome> não tem acesso ao portal; cuidados não enviados." e nada é gravado.
 - [ ] Botão funciona também com o modo automático ligado (o manual existe nos dois modos).
 
 ## I. Produção (depois de a homologação passar)
