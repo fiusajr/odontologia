@@ -511,14 +511,14 @@ export function ModalNovaConsulta({
             ))}
           </div>
 
-          {/* Procedimento */}
+          {/* Motivo da consulta (texto livre, só informativo; o que é cobrado fica no tratamento) */}
           <div>
-            <label className="block text-sm font-medium text-tinta mb-1">Procedimento</label>
+            <label className="block text-sm font-medium text-tinta mb-1">Motivo da consulta</label>
             <input
               type="text"
               value={procedure}
               onChange={(e) => setProcedure(e.target.value)}
-              placeholder="Ex: Limpeza, Extração, Canal..."
+              placeholder="Ex.: Avaliação, Limpeza, Retorno..."
               className="w-full h-10 px-3 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo"
             />
           </div>

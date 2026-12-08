@@ -37,7 +37,7 @@ Passe o mouse sobre o ícone para ver o nome dele.
 2. Em **Paciente**, digite o nome e escolha o paciente na lista (no computador, o cursor já começa nesse campo). Se o paciente ainda não tem cadastro, clique em **Cadastrar "nome" como paciente novo**, no fim da lista: informe o telefone e clique em **Cadastrar**, e o paciente já fica escolhido (o resto do cadastro pode ser completado depois, no prontuário). Para o cadastro completo sem sair da agenda, use o link **Cadastrar paciente**, ao lado do título do campo.
 3. Escolha o **Profissional**.
 4. Em **Convênio**, deixe **Particular** ou escolha o convênio. Se você trocar o convênio aqui, o cadastro do paciente também é atualizado.
-5. Confira a **Data**, o **Início** e o **Fim**. O fim vem 30 minutos depois do início; se a consulta for mais longa (ou mais curta), escolha a **Duração** e o fim é calculado sozinho. Depois de escolher uma duração, mudar o início mantém essa duração. Os botões abaixo do horário (ex.: 08:00, 08:15, 08:30, 08:45) mudam o início de 15 em 15 minutos, e o fim acompanha (30 minutos depois, ou a duração escolhida); é o jeito mais rápido no celular. Depois, se quiser, preencha o **Procedimento** (ex.: Limpeza).
+5. Confira a **Data**, o **Início** e o **Fim**. O fim vem 30 minutos depois do início; se a consulta for mais longa (ou mais curta), escolha a **Duração** e o fim é calculado sozinho. Depois de escolher uma duração, mudar o início mantém essa duração. Os botões abaixo do horário (ex.: 08:00, 08:15, 08:30, 08:45) mudam o início de 15 em 15 minutos, e o fim acompanha (30 minutos depois, ou a duração escolhida); é o jeito mais rápido no celular. Depois, se quiser, preencha o **Motivo da consulta** (ex.: Avaliação, Limpeza, Retorno). É só uma anotação que aparece na agenda; os procedimentos que serão cobrados ou enviados ao convênio são lançados nos tratamentos do paciente.
 6. Em **Status**, deixe **Agendado** ou escolha **Confirmado** ou **Aguardando**. Use **Observações** para qualquer informação extra.
 7. Clique em **Salvar consulta**. Aparece "Consulta agendada!".
 
@@ -57,7 +57,7 @@ Clique em uma consulta da agenda para ver os detalhes. Na janela que abre, você
 ## Remarcar, mudar o status ou excluir
 
 1. Clique na consulta e depois em **Editar**.
-2. Mude o que precisar: **Profissional**, **Data**, **Início**, **Fim**, **Procedimento**, **Observações** ou **Status**.
+2. Mude o que precisar: **Profissional**, **Data**, **Início**, **Fim**, **Motivo da consulta**, **Observações** ou **Status**.
 3. Clique em **Salvar alterações**. O botão **Confirmar**, no alto da janela, marca a consulta como confirmada sem precisar mudar o status à mão.
 
 Os status possíveis são **Agendado**, **Confirmado**, **Aguardando** (o paciente chegou), **Em atendimento**, **Concluído**, **Cancelado pelo paciente**, **Cancelado pelo dentista** e **Faltou**. Marcar **Faltou** é o que alimenta o índice de faltas em [Relatórios](#relatorios), e escolher quem cancelou separa os cancelamentos do paciente e do dentista. Quando o paciente desmarca pelo WhatsApp, a consulta já fica como **Cancelado pelo paciente**. Consultas canceladas antes dessa separação aparecem só como **Cancelado**.
