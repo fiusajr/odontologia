@@ -21,6 +21,9 @@ export type UltimaAnamnese = {
   answers: Record<string, string>
   notes: string | null
   created_at: string
+  source: 'clinica' | 'paciente'
+  /** Ficha que o paciente confirmou com "Nada mudou" (só nas cópias). */
+  unchanged_from: string | null
 }
 
 export interface FichaDeps {
@@ -81,8 +84,26 @@ export async function montarTelaFicha(sessao: SessaoPortal, agora: Date, deps: F
 }
 
 const PEDIDO_INVALIDO: Resposta = { status: 422, body: { error: ERRO_FICHA_PEDIDO } }
+const OK: Resposta = { status: 200, body: { ok: true } }
+const TOQUE_DUPLO_MS = 2 * 60 * 1000
 
-export async function enviarFicha(body: unknown, sessao: SessaoPortal, _agora: Date, deps: FichaDeps): Promise<Resposta> {
+/**
+ * "Nada mudou" repetido (spec §6.8.6): a mais recente já é a cópia do paciente para esta mesma
+ * revisada, gravada há menos de 2 minutos e com as mesmas respostas. Responde ok sem gravar outra.
+ */
+function nadaMudouRepetido(
+  ultima: UltimaAnamnese | null,
+  ficha: { template_id: string; answers: Record<string, string>; revisada_id: string | null },
+  agora: Date,
+): boolean {
+  if (!ultima || ultima.source !== 'paciente' || !ultima.unchanged_from) return false
+  if (ultima.unchanged_from !== ficha.revisada_id || ultima.template_id !== ficha.template_id) return false
+  const idade = agora.getTime() - new Date(ultima.created_at).getTime()
+  if (!(idade >= 0 && idade < TOQUE_DUPLO_MS)) return false
+  return respostasIguais(ficha.answers, ultima.answers)
+}
+
+export async function enviarFicha(body: unknown, sessao: SessaoPortal, agora: Date, deps: FichaDeps): Promise<Resposta> {
   const ctx = await contexto(sessao, deps)
   if (!ctx) return { status: 403, body: { error: ERRO_FICHA_INDISPONIVEL } }
   const { modelos, ultima } = ctx
@@ -96,6 +117,7 @@ export async function enviarFicha(body: unknown, sessao: SessaoPortal, _agora: D
   let notes: string | null = null
   let unchangedFrom: string | null = null
   if (ficha.nada_mudou) {
+    if (nadaMudouRepetido(ultima, ficha, agora)) return OK
     const qs = perguntas(ficha.template_id)
     if (!ultima || !qs || ficha.revisada_id !== ultima.id) return PEDIDO_INVALIDO
     if (!respostasIguais(ficha.answers, respostasLevadas(ultima.answers, qs))) return PEDIDO_INVALIDO
@@ -118,11 +140,16 @@ export async function enviarFicha(body: unknown, sessao: SessaoPortal, _agora: D
     throw e
   }
 
-  await deps.registrarEvento({
-    clinic_id: sessao.clinicId,
-    patient_id: sessao.patientId,
-    link_id: sessao.linkId,
-    kind: 'ficha_enviada',
-  })
-  return { status: 200, body: { ok: true } }
+  // A ficha já está gravada: falha no evento só é logada, nunca vira erro para o paciente.
+  try {
+    await deps.registrarEvento({
+      clinic_id: sessao.clinicId,
+      patient_id: sessao.patientId,
+      link_id: sessao.linkId,
+      kind: 'ficha_enviada',
+    })
+  } catch (e) {
+    console.error('[portal/ficha] evento:', (e as Error).message)
+  }
+  return OK
 }

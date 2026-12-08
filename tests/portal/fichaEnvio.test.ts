@@ -34,10 +34,13 @@ function sessao(over: { ficha?: boolean; somenteLeitura?: boolean } = {}): Sessa
 
 type Ultima = Awaited<ReturnType<FichaDeps['ultimaAnamnese']>>
 function ultima(over: Partial<NonNullable<Ultima>> = {}): NonNullable<Ultima> {
-  return { id: ULT, template_id: T1, answers: { q1: 'Sim', q2: 'Losartana' }, notes: 'obs antiga', created_at: '2026-10-01T12:00:00Z', ...over }
+  return {
+    id: ULT, template_id: T1, answers: { q1: 'Sim', q2: 'Losartana' }, notes: 'obs antiga', created_at: '2026-10-01T12:00:00Z',
+    source: 'clinica', unchanged_from: null, ...over,
+  }
 }
 
-function deps(o: { modelos?: AnamnesisTemplate[]; ultima?: Ultima; salvar?: FichaDeps['salvar'] } = {}) {
+function deps(o: { modelos?: AnamnesisTemplate[]; ultima?: Ultima; salvar?: FichaDeps['salvar']; evento?: FichaDeps['registrarEvento'] } = {}) {
   const eventos: EventoPortal[] = []
   const d = {
     modelos: vi.fn(async () => o.modelos ?? [modelo]),
@@ -45,7 +48,7 @@ function deps(o: { modelos?: AnamnesisTemplate[]; ultima?: Ultima; salvar?: Fich
     cadastro: vi.fn(async () => cadastro),
     convenios: vi.fn(async () => [{ id: OUTRA, name: 'Unimed' }]),
     salvar: vi.fn(o.salvar ?? (async () => 'nova-id')),
-    registrarEvento: vi.fn(async (e: EventoPortal) => { eventos.push(e) }),
+    registrarEvento: vi.fn(o.evento ?? (async (e: EventoPortal) => { eventos.push(e) })),
   } satisfies FichaDeps
   return { d: d as FichaDeps & typeof d, eventos }
 }
@@ -180,5 +183,47 @@ describe('enviarFicha', () => {
     const { d, eventos } = deps({ salvar: async () => { throw new Error('ficha_invalida') } })
     await enviarFicha(corpo(), sessao(), AGORA, d)
     expect(eventos).toEqual([])
+  })
+  it('falha ao registrar o evento depois de gravar: 200, loga só a mensagem', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { d } = deps({ evento: async () => { throw new Error('rede caiu') } })
+    const r = await enviarFicha(corpo(), sessao(), AGORA, d)
+    expect(r).toEqual({ status: 200, body: { ok: true } })
+    expect(d.salvar).toHaveBeenCalledTimes(1)
+    expect(err).toHaveBeenCalledWith('[portal/ficha] evento:', 'rede caiu')
+    err.mockRestore()
+  })
+})
+
+describe('enviarFicha: "Nada mudou" repetido (spec §6.8.6)', () => {
+  const COPIA = '44444444-4444-4444-8444-444444444444'
+  const nadaMudou = corpo({ answers: { q1: 'Sim', q2: 'Losartana' }, nada_mudou: true, revisada_id: ULT })
+  const copia = (over: Partial<NonNullable<Ultima>> = {}) => ultima({
+    id: COPIA, source: 'paciente', unchanged_from: ULT, created_at: '2026-12-08T14:59:00Z', ...over,
+  })
+
+  it('a cópia acabou de ser gravada (menos de 2 min): 200 sem gravar outra', async () => {
+    const { d, eventos } = deps({ ultima: copia() })
+    const r = await enviarFicha(nadaMudou, sessao(), AGORA, d)
+    expect(r).toEqual({ status: 200, body: { ok: true } })
+    expect(d.salvar).not.toHaveBeenCalled()
+    expect(eventos).toEqual([])
+  })
+  it('cópia com mais de 2 minutos: 422 (a revisada já não é a mais recente)', async () => {
+    const { d } = deps({ ultima: copia({ created_at: '2026-12-08T14:57:59Z' }) })
+    expect((await enviarFicha(nadaMudou, sessao(), AGORA, d)).status).toBe(422)
+    expect(d.salvar).not.toHaveBeenCalled()
+  })
+  it('última da clínica, de outra revisada ou com respostas diferentes: 422', async () => {
+    for (const u of [
+      copia({ source: 'clinica' }),
+      copia({ unchanged_from: OUTRA }),
+      copia({ unchanged_from: null }),
+      copia({ answers: { q1: 'Não', q2: 'Losartana' } }),
+    ]) {
+      const { d } = deps({ ultima: u })
+      expect((await enviarFicha(nadaMudou, sessao(), AGORA, d)).status).toBe(422)
+      expect(d.salvar).not.toHaveBeenCalled()
+    }
   })
 })

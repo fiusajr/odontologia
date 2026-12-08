@@ -23,7 +23,7 @@ export function createFichaDeps(admin: SupabaseClient): FichaDeps {
     async ultimaAnamnese(clinicId, patientId) {
       const { data, error } = await admin
         .from('anamneses')
-        .select('id, template_id, answers, notes, created_at')
+        .select('id, template_id, answers, notes, created_at, source, unchanged_from')
         .eq('clinic_id', clinicId)
         .eq('patient_id', patientId)
         .order('created_at', { ascending: false })

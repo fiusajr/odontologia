@@ -19,3 +19,14 @@ describe('createFichaDeps.cadastro', () => {
     expect((await createFichaDeps(admin).cadastro('cli-1', 'pac-1')).address).toBeNull()
   })
 })
+
+describe('createFichaDeps.ultimaAnamnese', () => {
+  it('traz source e unchanged_from (para o "Nada mudou" repetido)', async () => {
+    const linha = { id: 'a1', template_id: 't1', answers: { q1: 'Sim' }, notes: null, created_at: '2026-12-08T12:00:00Z', source: 'paciente', unchanged_from: 'a0' }
+    const { admin, queries } = fakeAdmin(() => ({ data: [linha], error: null }))
+    const u = await createFichaDeps(admin).ultimaAnamnese('cli-1', 'pac-1')
+    expect(u).toEqual(linha)
+    const select = queries[0].calls.find((c) => c[0] === 'select')?.[1] as string
+    expect(select.split(',').map((x) => x.trim())).toEqual(expect.arrayContaining(['source', 'unchanged_from']))
+  })
+})
