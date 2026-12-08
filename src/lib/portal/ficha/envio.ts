@@ -106,13 +106,15 @@ function nadaMudouRepetido(
 export async function enviarFicha(body: unknown, sessao: SessaoPortal, agora: Date, deps: FichaDeps): Promise<Resposta> {
   const ctx = await contexto(sessao, deps)
   if (!ctx) return { status: 403, body: { error: ERRO_FICHA_INDISPONIVEL } }
-  const { modelos, ultima } = ctx
+  const { modelos, ultima, modelo } = ctx
 
   // Só modelos desta clínica: um template_id de fora não resolve.
   const perguntas = (id: string) => modelos.find((m) => m.id === id)?.questions ?? null
   const envio = lerEnvioFicha(body, perguntas)
   if (!envio) return PEDIDO_INVALIDO
   const { dados, ficha } = envio
+  // A ficha vale só para o modelo que a página mostrou (o mesmo que montarTelaFicha escolhe).
+  if (ficha.template_id !== modelo.id) return PEDIDO_INVALIDO
 
   let notes: string | null = null
   let unchangedFrom: string | null = null

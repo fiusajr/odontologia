@@ -193,6 +193,15 @@ describe('enviarFicha', () => {
     expect(err).toHaveBeenCalledWith('[portal/ficha] evento:', 'rede caiu')
     err.mockRestore()
   })
+  it('modelo da clínica que não é o da ficha desta sessão: 422', async () => {
+    const outro: AnamnesisTemplate = { ...modelo, id: OUTRA, is_default: false, created_at: '2026-01-01T00:00:00Z' }
+    const { d } = deps({ modelos: [modelo, outro] })
+    const b = corpo()
+    b.ficha.template_id = OUTRA
+    const r = await enviarFicha(b, sessao(), AGORA, d)
+    expect(r.status).toBe(422)
+    expect(d.salvar).not.toHaveBeenCalled()
+  })
 })
 
 describe('enviarFicha: "Nada mudou" repetido (spec §6.8.6)', () => {
