@@ -70,7 +70,7 @@ A mesma regra decide o cartão do Início, a linha na confirmação e o que a p�
 
 ### 6.3 Modelo usado
 
-O modelo padrão da clínica (`is_default`); sem padrão, o mais antigo (`created_at`). Na revisão, usa o modelo da ficha mais recente se ele ainda existir; senão, o padrão. Clínica sem nenhum modelo: a ficha não é pedida (cartão e linha não aparecem; página mostra só "Seus dados").
+O modelo padrão da clínica (`is_default`); sem padrão, o mais antigo (`created_at`). Na revisão, usa o modelo da ficha mais recente se ele ainda existir; senão, o padrão. Clínica sem nenhum modelo: a ficha não é pedida (cartão e linha não aparecem; página e envio ficam indisponíveis, como com a opção desligada; toda clínica já nasce com o modelo "Anamnese Geral", então é caso raro).
 
 ### 6.4 Páginas do portal
 
