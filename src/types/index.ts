@@ -145,6 +145,9 @@ export interface Appointment {
   color?: string
   /** Ids das etiquetas da consulta (máx. 10). */
   tag_ids?: string[]
+  /** Aviso de bloqueio da agenda: preenchidos quando o paciente foi avisado. */
+  block_id?: string | null
+  block_notified_at?: string | null
   source: string | null
   created_at: string
   patient?: Patient
