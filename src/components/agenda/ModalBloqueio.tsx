@@ -72,6 +72,9 @@ export function ModalBloqueio({ clinicId, timezone, profissionais, inicial, padr
         return
       }
       onSalvo(res.data as Bloqueio)
+    } catch (e) {
+      console.error('[agenda] erro ao salvar bloqueio:', e)
+      setErro('Não foi possível salvar o bloqueio. Tente novamente.')
     } finally {
       setSalvando(false)
     }

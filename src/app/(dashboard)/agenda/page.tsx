@@ -125,8 +125,8 @@ async function carregarConsultas(clinicId: string, janela: Janela): Promise<Appo
   return [...new Map([...daJanela, ...deHoje, ...desmarcadas].map((a) => [a.id, a])).values()]
 }
 
-/** Bloqueios que tocam a janela. Opcional como as desmarcações: falha (ex.: SQL ainda não rodado) vira lista vazia. */
-async function carregarBloqueios(clinicId: string, janela: Janela): Promise<Bloqueio[]> {
+/** Bloqueios que tocam a janela. Falha vira null: as consultas carregam do mesmo jeito e a página avisa. */
+async function carregarBloqueios(clinicId: string, janela: Janela): Promise<Bloqueio[] | null> {
   try {
     return await lerTudo<Bloqueio>((de, ate) =>
       createClient()
@@ -141,7 +141,7 @@ async function carregarBloqueios(clinicId: string, janela: Janela): Promise<Bloq
     )
   } catch (e) {
     console.error('[agenda] erro ao carregar bloqueios:', e)
-    return []
+    return null
   }
 }
 
@@ -202,7 +202,7 @@ function AgendaConteudo() {
   const [popover, setPopover] = useState<{ apt: Appointment; rect: DOMRect } | null>(null)
   const [editingApt, setEditingApt] = useState<Appointment | null>(null)
   const [bloqueios, setBloqueios] = useState<Bloqueio[]>([])
-  // Faixa de bloqueio clicada: o horário fica guardado para "Marcar consulta mesmo assim".
+  // Faixa de bloqueio clicada: o horário fica guardado para "Marcar consulta neste horário".
   const [popBloqueio, setPopBloqueio] = useState<{ bloqueio: Bloqueio; date: Date; hour: string; rect: DOMRect } | null>(null)
   // Formulário do bloqueio: novo (sem `inicial`) ou edição.
   const [modalBloqueio, setModalBloqueio] = useState<{ inicial?: Bloqueio } | null>(null)
@@ -237,6 +237,11 @@ function AgendaConteudo() {
 
   const openPopover = useCallback((apt: Appointment, rect: DOMRect) => {
     setPopover({ apt, rect })
+  }, [])
+  // Sem os bloqueios a agenda pareceria livre: avisa em vez de sumir com as faixas (fica a lista anterior).
+  const aplicarBloqueios = useCallback((lista: Bloqueio[] | null) => {
+    if (lista) setBloqueios(lista)
+    else setErroFluxo('Não foi possível carregar os bloqueios da agenda.')
   }, [])
   // Estável: o popover do bloqueio reinstala os ouvintes de clique fora/Esc quando muda.
   const fecharPopBloqueio = useCallback(() => setPopBloqueio(null), [])
@@ -402,7 +407,7 @@ function AgendaConteudo() {
         if (!ativo) return
         // Recarga do mesmo período (ações do card) não recria o calendário: a rolagem fica onde estava.
         setAgendaState(prev => aplicarCarga(prev, lista, chaveJanela))
-        setBloqueios(listaBloqueios)
+        aplicarBloqueios(listaBloqueios)
         setCargaConsultas({ chave: chaveJanela, erro: false })
       },
       (e) => {
@@ -411,7 +416,7 @@ function AgendaConteudo() {
       },
     )
     return () => { ativo = false }
-  }, [clinicId, janela, chaveJanela, reloadKey])
+  }, [clinicId, janela, chaveJanela, reloadKey, aplicarBloqueios])
 
   function navigate(dir: 'prev' | 'next') {
     if (view === 'timeGridWeek') {
@@ -497,7 +502,7 @@ function AgendaConteudo() {
         ([lista, listaBloqueios]) => {
           if (!ativo) return
           setAgendaState(prev => ({ ...prev, appointments: lista }))
-          setBloqueios(listaBloqueios)
+          aplicarBloqueios(listaBloqueios)
           setMarcasKey((k) => k + 1)
         },
         (e) => console.error('[agenda] erro ao atualizar consultas ao voltar para a aba:', e),
@@ -505,7 +510,7 @@ function AgendaConteudo() {
     }
     document.addEventListener('visibilitychange', aoMudar)
     return () => { ativo = false; document.removeEventListener('visibilitychange', aoMudar) }
-  }, [clinicId])
+  }, [clinicId, aplicarBloqueios])
   // Falta confirmar: consultas de hoje ainda "Agendadas" e que não passaram.
   const aConfirmar = aConfirmarHoje(appointments, hojeYmd, clinicTz, agora, selectedProfessional?.id)
 
@@ -1040,7 +1045,7 @@ function AgendaConteudo() {
           timezone={clinicTz}
           profissionais={professionals}
           inicial={modalBloqueio.inicial}
-          padrao={{ professionalId: selectedProfessional?.id ?? null, data: hojeYmd }}
+          padrao={{ professionalId: selectedProfessional?.id ?? null, data: todayYmd(currentDate, clinicTz) }}
           onSalvo={() => { setModalBloqueio(null); recarregar() }}
           onFechar={() => setModalBloqueio(null)}
         />

@@ -116,7 +116,7 @@ export function PopoverBloqueio({
               className="w-full flex items-center justify-center gap-1.5 h-9 rounded-lg bg-petroleo text-white text-sm font-medium hover:bg-petroleo-escuro transition-colors"
             >
               <CalendarPlus className="w-4 h-4" />
-              Marcar consulta mesmo assim
+              Marcar consulta neste horário
             </button>
             <div className="flex gap-2">
               <button
