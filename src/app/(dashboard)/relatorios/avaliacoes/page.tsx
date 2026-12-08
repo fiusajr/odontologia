@@ -20,7 +20,7 @@ function dataBr(ymd: string): string {
   return `${d}/${m}/${y}`
 }
 
-/** null = deixar o servidor escolher (mês corrente no fuso da clínica; "Para retornar" se houver). */
+/** null = deixar o servidor escolher (mês corrente no fuso da clínica; "Para retornar" se houver alguma, de qualquer mês). */
 type Consulta = { mes: string | null; filtro: Filtro | null }
 
 function Cartao({ titulo, valor }: { titulo: string; valor: string }) {
@@ -76,8 +76,8 @@ function Item({ item, podeResolver, onResolver }: {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          {item.paraRetornar && <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 font-medium">Para retornar</span>}
-          {item.resolved_at && <span className="px-2 py-0.5 rounded-full bg-green-50 text-green-700 font-medium">Resolvida</span>}
+          {item.paraRetornar && <span className="px-2 py-0.5 rounded-full bg-destructive/10 text-destructive font-medium">Para retornar</span>}
+          {item.resolved_at && <span className="px-2 py-0.5 rounded-full bg-success/15 text-tinta font-medium">Resolvida</span>}
           {item.google_clicked_at && <span className="px-2 py-0.5 rounded-full bg-petroleo-50 text-petroleo font-medium">Foi ao Google</span>}
         </div>
       </div>
@@ -102,7 +102,7 @@ function Item({ item, podeResolver, onResolver }: {
           )}
         </div>
       )}
-      {erro && <p role="alert" className="mt-2 text-sm text-red-600">{erro}</p>}
+      {erro && <p role="alert" className="mt-2 text-sm text-destructive">{erro}</p>}
     </li>
   )
 }
@@ -209,7 +209,7 @@ export default function AvaliacoesPage() {
         </div>
       </div>
 
-      {erro && <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{erro}</p>}
+      {erro && <p role="alert" className="text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-lg px-3 py-2">{erro}</p>}
 
       {!dados && !erro && (
         <div className="flex items-center justify-center py-16">
@@ -229,7 +229,7 @@ export default function AvaliacoesPage() {
 
           {dados.itens.length === 0 ? (
             <p className="text-sm text-tinta-3 bg-white rounded-xl border border-linha px-4 py-6 text-center">
-              {filtro === 'retornar' ? 'Nenhuma avaliação para retornar neste mês.' : 'Nenhuma avaliação respondida neste mês.'}
+              {filtro === 'retornar' ? 'Nenhuma avaliação para retornar.' : 'Nenhuma avaliação respondida neste mês.'}
             </p>
           ) : (
             <ul className="space-y-3">

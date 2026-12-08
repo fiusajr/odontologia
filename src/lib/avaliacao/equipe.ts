@@ -15,6 +15,9 @@ import { statusDasMensagens } from './repo'
  * nada da requisição escolhe a clínica.
  *
  * Período: pela data da consulta (appointment_date, já no dia local da clínica).
+ * "Para retornar" (lista e contagem) não depende do período: são todas as notas
+ * de 1 a 3 da clínica ainda sem resolução, para que uma queixa da virada do mês
+ * não suma da tela.
  */
 
 export type LinhaEquipe = {
@@ -37,6 +40,8 @@ export interface EquipeDeps {
   fuso(clinicId: string): Promise<string>
   /** Todos os pedidos da clínica com appointment_date em [de, ate]. */
   pedidosDoPeriodo(clinicId: string, de: string, ate: string): Promise<LinhaEquipe[]>
+  /** Todos os pedidos da clínica com nota de 1 a 3 e resolved_at null, de qualquer período. */
+  pendentesDeRetorno(clinicId: string): Promise<LinhaEquipe[]>
   /** dedupe_key -> status da mensagem. */
   statusDasMensagens(clinicId: string, keys: string[]): Promise<Map<string, string>>
   /** update … where id, clinic_id, rating <= 3 e resolved_at null; false se nada mudou. */
@@ -113,26 +118,33 @@ export async function listarAvaliacoes(
     return { status: 422, body: { error: 'Filtro inválido' } }
   }
 
-  const linhas = await deps.pedidosDoPeriodo(clinicId, de, ate)
+  const [linhas, pendentes] = await Promise.all([
+    deps.pedidosDoPeriodo(clinicId, de, ate),
+    deps.pendentesDeRetorno(clinicId),
+  ])
   // Só os não respondidos precisam do status (respondidos já contam na taxa).
   const semResposta = linhas.filter((l) => l.rating === null).map((l) => l.dedupe_key)
   const status = semResposta.length ? await deps.statusDasMensagens(clinicId, semResposta) : new Map<string, string>()
 
-  const r = resumo(
-    linhas.map((l) => ({
-      rating: l.rating,
-      // Taxa de resposta: só conta pedido cuja mensagem saiu (R2: 'sent'; fila não conta).
-      enviada: status.get(l.dedupe_key) === 'sent',
-      google_clicked_at: l.google_clicked_at,
-      resolved_at: l.resolved_at,
-    })),
-  )
+  const retornar = pendentes.filter(paraRetornar)
+  const r = {
+    ...resumo(
+      linhas.map((l) => ({
+        rating: l.rating,
+        // Taxa de resposta: só conta pedido cuja mensagem saiu (R2: 'sent'; fila não conta).
+        enviada: status.get(l.dedupe_key) === 'sent',
+        google_clicked_at: l.google_clicked_at,
+        resolved_at: l.resolved_at,
+      })),
+    ),
+    // Sem período: o cartão bate com a lista "Para retornar".
+    paraRetornar: retornar.length,
+  }
 
-  const filtro: Filtro = filtroParam ?? (r.paraRetornar > 0 ? 'retornar' : 'todas')
+  const filtro: Filtro = filtroParam ?? (retornar.length > 0 ? 'retornar' : 'todas')
   const verContato = pode(permissoes, 'pacientes', 'read')
 
-  const itens: ItemAvaliacao[] = linhas
-    .filter((l) => l.rating !== null && (filtro === 'todas' || paraRetornar(l)))
+  const itens: ItemAvaliacao[] = (filtro === 'retornar' ? retornar : linhas.filter((l) => l.rating !== null))
     .sort((a, b) => (b.answered_at ?? '').localeCompare(a.answered_at ?? '') || a.id.localeCompare(b.id))
     .map((l) => ({
       id: l.id,
@@ -190,6 +202,19 @@ type LinhaBanco = Omit<LinhaEquipe, 'paciente_nome' | 'paciente_whatsapp' | 'den
   professionals: Um<Nome>
 }
 
+const COLUNAS =
+  'id, appointment_date, dedupe_key, patient_id, rating, comment, answered_at, google_clicked_at, resolved_at, patients(name, whatsapp, phone), professionals(name)'
+
+function paraLinha({ patients, professionals, ...l }: LinhaBanco): LinhaEquipe {
+  const p = primeiro(patients)
+  return {
+    ...l,
+    paciente_nome: p?.name ?? '',
+    paciente_whatsapp: p?.whatsapp || p?.phone || null,
+    dentista: primeiro(professionals)?.name ?? null,
+  }
+}
+
 export function createEquipeDeps(admin: SupabaseClient): EquipeDeps {
   return {
     async fuso(clinicId) {
@@ -202,24 +227,28 @@ export function createEquipeDeps(admin: SupabaseClient): EquipeDeps {
       const rows = await fetchAll<LinhaBanco>((a, b) =>
         admin
           .from('appointment_reviews')
-          .select(
-            'id, appointment_date, dedupe_key, patient_id, rating, comment, answered_at, google_clicked_at, resolved_at, patients(name, whatsapp, phone), professionals(name)',
-          )
+          .select(COLUNAS)
           .eq('clinic_id', clinicId)
           .gte('appointment_date', de)
           .lte('appointment_date', ate)
           .order('id')
           .range(a, b),
       )
-      return rows.map(({ patients, professionals, ...l }) => {
-        const p = primeiro(patients)
-        return {
-          ...l,
-          paciente_nome: p?.name ?? '',
-          paciente_whatsapp: p?.whatsapp || p?.phone || null,
-          dentista: primeiro(professionals)?.name ?? null,
-        }
-      })
+      return rows.map(paraLinha)
+    },
+
+    async pendentesDeRetorno(clinicId) {
+      const rows = await fetchAll<LinhaBanco>((a, b) =>
+        admin
+          .from('appointment_reviews')
+          .select(COLUNAS)
+          .eq('clinic_id', clinicId)
+          .lte('rating', NOTA_BAIXA_MAX)
+          .is('resolved_at', null)
+          .order('id')
+          .range(a, b),
+      )
+      return rows.map(paraLinha)
     },
 
     statusDasMensagens: (clinicId, keys) => statusDasMensagens(admin, clinicId, keys),

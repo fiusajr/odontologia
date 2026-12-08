@@ -52,6 +52,15 @@ function falsas(linhas: Linha[], status: Record<string, string> = {}, tz = 'Amer
           return copia as LinhaEquipe
         }),
     ),
+    pendentesDeRetorno: vi.fn(async (clinicId: string) =>
+      linhas
+        .filter((l) => l.clinic_id === clinicId && l.rating !== null && l.rating <= 3 && l.resolved_at === null)
+        .map((l): LinhaEquipe => {
+          const copia: Partial<Linha> = { ...l }
+          delete copia.clinic_id
+          return copia as LinhaEquipe
+        }),
+    ),
     statusDasMensagens: vi.fn(async (clinicId: string, keys: string[]) => {
       const m = new Map<string, string>()
       for (const k of keys) if (status[k] && clinicId === CLINICA) m.set(k, status[k])
@@ -101,8 +110,9 @@ describe('listarAvaliacoes', () => {
     expect(r.status).toBe(200)
     const body = r.body as RespostaAvaliacoes
     expect(body.itens.map((i) => i.id)).toEqual(['r2', 'r1', 'r3'])
-    // 3 respostas; base = 3 respondidas + r4 enviada (r5 na fila e r6 com falha não contam)
-    expect(body.resumo).toEqual({ media: 3.3, respostas: 3, taxa: 0.75, google: 1, paraRetornar: 1 })
+    // 3 respostas; base = 3 respondidas + r4 enviada (r5 na fila e r6 com falha não contam).
+    // "Para retornar" não depende do mês: r2 (dezembro) + r7 (novembro).
+    expect(body.resumo).toEqual({ media: 3.3, respostas: 3, taxa: 0.75, google: 1, paraRetornar: 2 })
     expect(body.podeResolver).toBe(true)
     const r2 = body.itens.find((i) => i.id === 'r2')
     expect(r2).toEqual({
@@ -120,18 +130,46 @@ describe('listarAvaliacoes', () => {
     expect(body.itens.find((i) => i.id === 'r3')?.paraRetornar).toBe(false)
   })
 
-  it('filtro=retornar traz só notas 1 a 3 sem resolução', async () => {
+  it('filtro=retornar traz só notas 1 a 3 sem resolução, de qualquer mês e só da clínica', async () => {
     const deps = falsas(dados(), status)
     const r = await listarAvaliacoes(
       { clinicId: CLINICA, params: params({ de: '2026-12-01', ate: '2026-12-31', filtro: 'retornar' }), agora: AGORA, permissoes: PERMISSOES_DONO },
       deps,
     )
-    const body = r.body as { itens: { id: string }[]; filtro: string }
-    expect(body.itens.map((i) => i.id)).toEqual(['r2'])
+    const body = r.body as RespostaAvaliacoes
+    expect(body.itens.map((i) => i.id)).toEqual(['r2', 'r7'])
+    expect(body.itens.every((i) => i.paraRetornar)).toBe(true)
     expect(body.filtro).toBe('retornar')
+    expect(body.resumo.paraRetornar).toBe(2)
+    expect(deps.pendentesDeRetorno).toHaveBeenCalledWith(CLINICA)
   })
 
-  it('sem filtro: "Para retornar" quando houver alguma; senão "Todas"', async () => {
+  it('virada de mês: nota baixa dada em 02/12 sobre consulta de 30/11 aparece na tela de dezembro', async () => {
+    const linhas = [
+      linha({ id: 'n1', dedupe_key: 'kn1', appointment_date: '2026-11-30', rating: 2, comment: 'Dor', answered_at: '2026-12-02T12:00:00Z' }),
+      linha({ id: 'd1', dedupe_key: 'kd1', appointment_date: '2026-12-03', rating: 5, answered_at: '2026-12-04T12:00:00Z' }),
+    ]
+    const r = await listarAvaliacoes(
+      { clinicId: CLINICA, params: params({ de: '2026-12-01', ate: '2026-12-31' }), agora: AGORA, permissoes: PERMISSOES_DONO },
+      falsas(linhas, { kn1: 'sent', kd1: 'sent' }),
+    )
+    const body = r.body as RespostaAvaliacoes
+    // filtro padrão vem da contagem sem período
+    expect(body.filtro).toBe('retornar')
+    expect(body.itens.map((i) => i.id)).toEqual(['n1'])
+    expect(body.resumo.paraRetornar).toBe(1)
+    // média, respostas, taxa e Google continuam do mês (só d1)
+    expect(body.resumo).toMatchObject({ media: 5, respostas: 1, taxa: 1, google: 0 })
+
+    const todas = await listarAvaliacoes(
+      { clinicId: CLINICA, params: params({ de: '2026-12-01', ate: '2026-12-31', filtro: 'todas' }), agora: AGORA, permissoes: PERMISSOES_DONO },
+      falsas(linhas, { kn1: 'sent', kd1: 'sent' }),
+    )
+    expect((todas.body as RespostaAvaliacoes).itens.map((i) => i.id)).toEqual(['d1'])
+    expect((todas.body as RespostaAvaliacoes).resumo.paraRetornar).toBe(1)
+  })
+
+  it('sem filtro: "Para retornar" quando houver alguma em qualquer mês; senão "Todas"', async () => {
     const com = await listarAvaliacoes(
       { clinicId: CLINICA, params: params({ de: '2026-12-01', ate: '2026-12-31' }), agora: AGORA, permissoes: PERMISSOES_DONO },
       falsas(dados(), status),
@@ -273,6 +311,27 @@ describe('createEquipeDeps (consultas ao banco)', () => {
     expect(queries[0].calls).toContainEqual(['gte', 'appointment_date', '2026-12-01'])
     expect(queries[0].calls).toContainEqual(['lte', 'appointment_date', '2026-12-31'])
     expect(linhas[0]).toMatchObject({ paciente_nome: 'Maria', paciente_whatsapp: '11987654321', dentista: 'Dra. Ana' })
+  })
+
+  it('pendentesDeRetorno busca nota até 3 sem resolução da clínica, sem período', async () => {
+    const { admin, queries } = fakeAdmin(() => ({
+      data: [
+        {
+          id: 'r1', appointment_date: '2026-10-03', dedupe_key: 'k1', patient_id: 'p1', rating: 1, comment: null,
+          answered_at: '2026-10-04T12:00:00Z', google_clicked_at: null, resolved_at: null,
+          patients: [{ name: 'Maria', whatsapp: '5511987654321', phone: null }], professionals: null,
+        },
+      ],
+      error: null,
+    }))
+    const linhas = await createEquipeDeps(admin).pendentesDeRetorno(CLINICA)
+    expect(queries[0].table).toBe('appointment_reviews')
+    const calls = queries[0].calls
+    expect(calls).toContainEqual(['eq', 'clinic_id', CLINICA])
+    expect(calls).toContainEqual(['lte', 'rating', 3])
+    expect(calls).toContainEqual(['is', 'resolved_at', null])
+    expect(calls.some((c) => c[1] === 'appointment_date' && (c[0] === 'gte' || c[0] === 'lte'))).toBe(false)
+    expect(linhas[0]).toMatchObject({ id: 'r1', paciente_nome: 'Maria', paciente_whatsapp: '5511987654321', dentista: null })
   })
 
   it('marcarResolvida é um update condicionado à clínica, à nota baixa e a não estar resolvida', async () => {
