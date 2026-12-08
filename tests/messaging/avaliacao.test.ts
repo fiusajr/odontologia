@@ -192,6 +192,41 @@ describe('planejarAvaliacoes', () => {
     expect(f.op('messages', 'in')[0].args).toEqual(['dedupe_key', ['review:p1:2026-10-31']])
   })
 
+  it.each(['queued', 'sending'])('pedido anterior em outro dia com mensagem %s bloqueia: nenhuma avaliação nem mensagem', async (st) => {
+    const f = fakeAdmin({
+      appointment_reviews: (ops) => ops.some((o) => o.metodo === 'insert')
+        ? { data: { id: 'r1' }, error: null }
+        : { data: [{ patient_id: 'p1', created_at: '2026-12-06T12:00:00Z', answered_at: null, dedupe_key: 'review:p1:2026-12-05' }], error: null },
+      messages: (ops) => ops.some((o) => o.metodo === 'upsert')
+        ? { data: [{ id: 'm1' }], error: null }
+        : { data: [{ dedupe_key: 'review:p1:2026-12-05', status: st }], error: null },
+    })
+    expect(await planejarAvaliacoes(f.admin, 'c1', input(), NOW, () => TOKEN)).toBe(0)
+    expect(f.op('appointment_reviews', 'insert')).toHaveLength(0)
+    expect(f.op('messages', 'upsert')).toHaveLength(0)
+  })
+
+  it.each(['cancelled', 'failed'])('pedido anterior com mensagem %s não bloqueia', async (st) => {
+    const f = fakeAdmin({
+      appointment_reviews: (ops) => ops.some((o) => o.metodo === 'insert')
+        ? { data: { id: 'r1' }, error: null }
+        : { data: [{ patient_id: 'p1', created_at: '2026-12-06T12:00:00Z', answered_at: null, dedupe_key: 'review:p1:2026-12-05' }], error: null },
+      messages: (ops) => ops.some((o) => o.metodo === 'upsert')
+        ? { data: [{ id: 'm1' }], error: null }
+        : { data: [{ dedupe_key: 'review:p1:2026-12-05', status: st }], error: null },
+    })
+    expect(await planejarAvaliacoes(f.admin, 'c1', input(), NOW, () => TOKEN)).toBe(1)
+  })
+
+  it('pedido anterior sem mensagem não bloqueia', async () => {
+    const f = fakeAdmin({
+      appointment_reviews: (ops) => ops.some((o) => o.metodo === 'insert')
+        ? { data: { id: 'r1' }, error: null }
+        : { data: [{ patient_id: 'p1', created_at: '2026-12-06T12:00:00Z', answered_at: null, dedupe_key: 'review:p1:2026-12-05' }], error: null },
+    })
+    expect(await planejarAvaliacoes(f.admin, 'c1', input(), NOW, () => TOKEN)).toBe(1)
+  })
+
   it('pedido anterior cuja mensagem não saiu não bloqueia', async () => {
     const f = fakeAdmin({
       appointment_reviews: (ops) => ops.some((o) => o.metodo === 'insert')

@@ -176,6 +176,8 @@ export async function carregarFichasPendentes(
 }
 
 const DAY_MS = 86_400_000
+/** Status da mensagem de um pedido anterior que impede um novo pedido ao mesmo paciente. */
+const BLOQUEIA_NOVO_PEDIDO = new Set(['queued', 'sending', 'sent'])
 
 /**
  * Pedido de avaliação: para cada consulta concluída nos últimos dias (regras em avaliacao/regras), cria a
@@ -209,7 +211,10 @@ export async function planejarAvaliacoes(
       patient_id: p.patient_id,
       created_at: p.created_at,
       answered_at: p.answered_at,
-      enviada: status.get(p.dedupe_key) === 'sent',
+      // Para a elegibilidade, "enviada" = mensagem na fila, enviando ou enviada: um pedido ainda
+      // pendente também bloqueia, senão um segundo pedido (de outro dia) sairia junto.
+      // Cancelada, com falha ou sem mensagem não bloqueia. (A taxa de resposta conta só 'sent'.)
+      enviada: BLOQUEIA_NOVO_PEDIDO.has(status.get(p.dedupe_key) ?? ''),
     }))
   } catch (err) {
     console.error('[cron] avaliacao', clinicId, errorMessage(err))
