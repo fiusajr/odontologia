@@ -21,7 +21,7 @@ describe('salvarPortalConfig', () => {
     })
     expect(r.status).toBe(200)
     expect(r.body).toEqual({
-      config: { enabled: false, booking_enabled: true, tipos_liberados: ['avaliacao'], horas_minimas_alterar: 24 },
+      config: { enabled: false, booking_enabled: true, tipos_liberados: ['avaliacao'], horas_minimas_alterar: 24, cuidados_automatico: false },
     })
   })
   it('tipos_liberados que não é lista de strings → 422', () => {
@@ -33,7 +33,7 @@ describe('salvarPortalConfig', () => {
     })
     expect(r.status).toBe(200)
     expect(r.body).toEqual({
-      config: { enabled: true, booking_enabled: true, tipos_liberados: ['avaliacao', 'limpeza'], horas_minimas_alterar: 12 },
+      config: { enabled: true, booking_enabled: true, tipos_liberados: ['avaliacao', 'limpeza'], horas_minimas_alterar: 12, cuidados_automatico: false },
     })
   })
   it('corpo inválido → 422', () => {

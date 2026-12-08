@@ -25,3 +25,17 @@ describe('validatePortalConfig', () => {
     expect(r.ok).toBe(false)
   })
 })
+
+describe('cuidados_automatico', () => {
+  it('padrão false', () => {
+    expect(normalizePortalConfig({}).cuidados_automatico).toBe(false)
+  })
+  it('rejeita valor que não é boolean', () => {
+    const r = validatePortalConfig({ ...PORTAL_CONFIG_PADRAO, cuidados_automatico: 'sim' }, new Set())
+    expect(r.ok).toBe(false)
+  })
+  it('aceita boolean', () => {
+    const r = validatePortalConfig({ ...PORTAL_CONFIG_PADRAO, cuidados_automatico: true }, new Set())
+    expect(r.ok && r.config.cuidados_automatico).toBe(true)
+  })
+})

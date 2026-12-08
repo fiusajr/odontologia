@@ -6,11 +6,19 @@ import { DEFAULT_TEMPLATES } from '@/lib/messaging/templates'
 const read = (f: string) =>
   readFileSync(path.resolve(__dirname, '../../supabase', f), 'utf8').replace(/\r\n/g, '\n')
 
-describe.each(['2026-11-04-cobranca-asaas.sql', '2026-11-05-funil-orcamentos.sql', '2026-12-04-portal-paciente.sql', 'schema.sql'])('%s', (file) => {
+describe.each(['2026-11-04-cobranca-asaas.sql', '2026-11-05-funil-orcamentos.sql', '2026-12-04-portal-paciente.sql', '2026-12-08-portal-cuidados.sql', 'schema.sql'])('%s', (file) => {
   const sql = read(file)
   const budgetOnly = (t: string) => t.startsWith('budget')
   const entries = Object.entries(DEFAULT_TEMPLATES).filter(([t]) =>
-    file === '2026-11-04-cobranca-asaas.sql' ? !budgetOnly(t) : file === '2026-11-05-funil-orcamentos.sql' ? budgetOnly(t) : true,
+    file === '2026-11-04-cobranca-asaas.sql'
+      ? !budgetOnly(t) && t !== 'care'
+      : file === '2026-11-05-funil-orcamentos.sql'
+        ? budgetOnly(t)
+        : file === '2026-12-04-portal-paciente.sql'
+          ? t !== 'care' // o modelo care nasceu no SQL de cuidados
+          : file === '2026-12-08-portal-cuidados.sql'
+            ? t === 'care'
+            : true,
   )
   // Migração histórica: os modelos de confirmação/lembrete ganharam {portal} depois (no SQL do portal e no schema.sql).
   const cur = file === '2026-11-04-cobranca-asaas.sql' ? entries.filter(([t]) => t !== 'confirmation' && t !== 'reminder') : entries

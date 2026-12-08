@@ -32,3 +32,17 @@ describe('createPortalDeps.buscarLink — fuso da clínica', () => {
     expect(l?.clinic.timezone).toBe('America/Sao_Paulo')
   })
 })
+
+describe('createPortalDeps.cuidados', () => {
+  it('lê patient_care_guides filtrando clínica e paciente, do mais recente ao mais antigo', async () => {
+    const { admin, queries } = fakeAdmin(() => ({ data: [{ id: 'g1', titulo: 'Extração', sent_at: '2026-12-01T10:00:00Z' }], error: null }))
+    const r = await createPortalDeps(admin).cuidados('c1', 'p1')
+    expect(r).toEqual([{ id: 'g1', titulo: 'Extração', sent_at: '2026-12-01T10:00:00Z' }])
+    expect(queries).toHaveLength(1)
+    const q = queries[0]
+    expect(q.table).toBe('patient_care_guides')
+    expect(q.calls).toContainEqual(['eq', 'clinic_id', 'c1'])
+    expect(q.calls).toContainEqual(['eq', 'patient_id', 'p1'])
+    expect(q.calls).toContainEqual(['order', 'sent_at', { ascending: false }])
+  })
+})

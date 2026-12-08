@@ -14,6 +14,10 @@ import { seloDoTratamento, SELO_COLORS } from '@/lib/convenios/selo'
 import { dataValida } from '@/lib/convenios/cadastro'
 import { camposDaTroca, dataExecucaoValida, passoDaTroca } from '@/lib/tratamentos/trocaSituacao'
 import { MenuSituacaoTratamento } from '@/components/paciente/MenuSituacaoTratamento'
+import { AvisoCuidados } from '@/components/cuidados/AvisoCuidados'
+import { mostrarAvisoEnviados } from '@/components/cuidados/AvisoEnviados'
+import { pedirCuidados } from '@/lib/portal/cuidados/cliente'
+import type { ResultadoEnvio, SugestaoCuidado } from '@/lib/portal/cuidados/envio'
 import type {
   Professional, InsurancePlan, Treatment, TreatmentStatus, InsuranceGuide,
   InsurancePlanProcedure,
@@ -59,6 +63,12 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
   const [editingTreatment, setEditingTreatment] = useState<Treatment | null>(null)
   const [expandedId, setExpandedId]       = useState<string | null>(null)
   const [baixaId, setBaixaId]             = useState<string | null>(null)
+  // Cuidados pós-procedimento: avisos na fila (um por vez) e o resultado do automático, ambos depois da baixa.
+  const [avisosCuidados, setAvisosCuidados] = useState<{ chave: number; sugestao: SugestaoCuidado }[]>([])
+  const proximoAviso = useRef(0)
+  const enviadosNaEspera = useRef<(SugestaoCuidado & ResultadoEnvio)[]>([])
+  // Lido quando a resposta dos cuidados chega (a qualquer momento): a baixa está aberta agora?
+  const baixaAberta = useRef(false)
   // Troca da situação direto no registro: o que falta confirmar, o registro gravando e o erro.
   const [troca, setTroca] = useState<{ id: string; novo: TreatmentStatus; passo: 'pedirData' | 'perguntarMaterial'; data: string } | null>(null)
   const [trocando, setTrocando] = useState<string | null>(null)
@@ -160,6 +170,8 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
   }
 
   // Concluir um tratamento deixa o material "pendente" (gatilho do banco): abre a baixa em seguida.
+  // Os cuidados do tratamento concluído vêm depois da baixa (ou logo, sem baixa); falha da rota não mostra nada.
+  // O pedido dos cuidados corre em paralelo e nunca segura a baixa (no automático ele envia o WhatsApp).
   async function aposSalvar(id: string, status: TreatmentStatus, anterior: TreatmentStatus | null) {
     setModalOpen(false)
     setEditingTreatment(null)
@@ -167,8 +179,32 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
     onTreatmentSaved?.()
     window.dispatchEvent(new Event('odontoRefresh'))
     if (status !== 'completed' || anterior === 'completed') return
+    const pedido = pedirCuidados([id])
     const { data } = await createClient().from('treatments').select('material_status').eq('id', id).single()
-    if (data?.material_status === 'pendente') setBaixaId(id)
+    if (data?.material_status === 'pendente') abrirBaixa(id)
+    const cuidados = await pedido
+    if (cuidados?.modo === 'aviso') {
+      // A fila só aparece com a baixa fechada (ver o render).
+      const novos = cuidados.sugestoes.map((sugestao) => ({ chave: ++proximoAviso.current, sugestao }))
+      setAvisosCuidados((a) => [...a, ...novos])
+    } else if (cuidados?.modo === 'automatico') {
+      if (baixaAberta.current) enviadosNaEspera.current.push(...cuidados.enviados)
+      else mostrarAvisoEnviados(cuidados.enviados)
+    }
+  }
+
+  function abrirBaixa(id: string) {
+    baixaAberta.current = true
+    setBaixaId(id)
+  }
+
+  function fecharBaixa() {
+    baixaAberta.current = false
+    setBaixaId(null)
+    loadData()
+    const enviados = enviadosNaEspera.current
+    enviadosNaEspera.current = []
+    mostrarAvisoEnviados(enviados)
   }
 
   return (
@@ -264,7 +300,7 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
                   </div>
                   {t.status === 'completed' && t.material_status === 'pendente' && (
                     <button
-                      onClick={() => setBaixaId(t.id)}
+                      onClick={() => abrirBaixa(t.id)}
                       className="relative mr-5 shrink-0 px-3 py-1.5 rounded-lg border border-petroleo text-petroleo text-xs font-medium hover:bg-petroleo-50 transition-colors"
                     >
                       Dar baixa
@@ -399,7 +435,15 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
       {baixaId && (
         <ModalBaixaMaterial
           treatmentId={baixaId}
-          onClose={() => { setBaixaId(null); loadData() }}
+          onClose={fecharBaixa}
+        />
+      )}
+
+      {!baixaId && avisosCuidados.length > 0 && (
+        <AvisoCuidados
+          key={avisosCuidados[0].chave}
+          sugestao={avisosCuidados[0].sugestao}
+          onFechar={() => setAvisosCuidados((a) => a.slice(1))}
         />
       )}
     </div>

@@ -103,7 +103,10 @@ export function parseOrganizar(body: unknown): { ok: true; patientId: string; te
 }
 
 export type SalvarDeps = {
-  rpc(args: Record<string, unknown>): Promise<{ data: string | null; error: { code?: string; message: string } | null }>
+  rpc(args: Record<string, unknown>): Promise<{
+    data: { id: string; concluidos: string[] } | null
+      error: { code?: string; message: string } | null
+  }>
 }
 
 export async function salvarEvolucao(
@@ -127,5 +130,5 @@ export async function salvarEvolucao(
     if (error.code === 'P0001') return { status: 409, body: { error: error.message } }
     throw new Error(`falha ao salvar evolução (${error.code ?? 'sem código'})`)
   }
-  return { status: 200, body: { id: data } }
+  return { status: 200, body: { id: data?.id ?? null, concluidos: data?.concluidos ?? [] } }
 }

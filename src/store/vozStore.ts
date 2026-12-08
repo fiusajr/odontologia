@@ -13,12 +13,16 @@ export type AlvoVoz = {
   trocarModelo?(nome: string): boolean
 }
 
-/** O que a evolução salva por voz deixou para depois (o modal não abre baixa nem nova consulta), por paciente. */
+/**
+ * O que a evolução salva por voz deixou para depois (o modal não abre baixa, nova consulta nem
+ * aviso de cuidados), por paciente.
+ */
 export type PendenciasVoz = {
   pacienteId: string
   pacienteNome: string
   baixas: string[]
   retorno: { data: string; motivo: string; professionalId: string } | null
+  cuidados: { guide_id: string; titulo: string; treatment_ids: string[] }[]
 }
 
 type VozState = {

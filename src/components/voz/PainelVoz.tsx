@@ -6,7 +6,10 @@ import { Mic, MicOff, Pause, Play, X } from 'lucide-react'
 import { ModalBaixaMaterial } from '@/components/kits/ModalBaixaMaterial'
 import type { EstadoEscuta } from '@/lib/voz/escuta'
 import type { EstadoVoz, Intencao, PacienteVoz } from '@/lib/voz/maquina'
-import { semBaixa, semPaciente } from '@/lib/voz/pendencias'
+import { semBaixa, semCuidado, semPaciente } from '@/lib/voz/pendencias'
+import { enviarCuidadoCliente } from '@/lib/portal/cuidados/cliente'
+import type { ResultadoEnvio, SugestaoCuidado } from '@/lib/portal/cuidados/envio'
+import { mostrarAvisoEnviados } from '@/components/cuidados/AvisoEnviados'
 import { cn } from '@/lib/utils'
 import { useVozStore, type PendenciasVoz } from '@/store/vozStore'
 
@@ -65,7 +68,7 @@ export function PainelVoz({ estado, escuta, erroEscuta, agora, avisos, onPausar,
   )
 }
 
-/** O que as evoluções salvas por voz deixaram para depois: uma linha por paciente (baixa de material e retorno). */
+/** O que as evoluções salvas por voz deixaram para depois: uma linha por paciente (baixa de material, retorno e cuidados). */
 function FaixaPendencias({ baixando, onDarBaixa }: { baixando: boolean; onDarBaixa(ids: string[]): void }) {
   const lista = useVozStore((s) => s.pendencias)
   if (lista.length === 0) return null
@@ -80,6 +83,31 @@ function FaixaPendencias({ baixando, onDarBaixa }: { baixando: boolean; onDarBai
 
 function LinhaPendencias({ pend, baixando, onDarBaixa }: { pend: PendenciasVoz; baixando: boolean; onDarBaixa(ids: string[]): void }) {
   const router = useRouter()
+  const [enviandoCuidados, setEnviandoCuidados] = useState(false)
+  const [erroCuidados, setErroCuidados] = useState<string | null>(null)
+
+  // Envia cada guia pendente; o que foi resolvido (com ou sem WhatsApp, ou sem acesso) sai da faixa.
+  // Erro mantém a pendência para tentar de novo.
+  async function enviarCuidados() {
+    if (enviandoCuidados) return
+    setEnviandoCuidados(true)
+    setErroCuidados(null)
+    const resolvidos: (SugestaoCuidado & ResultadoEnvio)[] = []
+    let erro: string | null = null
+    for (const c of pend.cuidados) {
+      const r = await enviarCuidadoCliente({ patient_id: pend.pacienteId, guide_id: c.guide_id, treatment_ids: c.treatment_ids, via: 'aviso' })
+      if ('error' in r) {
+        erro = r.error
+        continue
+      }
+      const v = useVozStore.getState()
+      v.setPendencias(semCuidado(v.pendencias, pend.pacienteId, c.guide_id))
+      resolvidos.push({ ...c, patient_id: pend.pacienteId, paciente_nome: pend.pacienteNome.split(' ')[0], ...r })
+    }
+    mostrarAvisoEnviados(resolvidos)
+    setErroCuidados(erro)
+    setEnviandoCuidados(false)
+  }
 
   function agendarRetorno() {
     if (!pend.retorno) return
@@ -98,6 +126,7 @@ function LinhaPendencias({ pend, baixando, onDarBaixa }: { pend: PendenciasVoz; 
     const [, m, d] = pend.retorno.data.split('-')
     partes.push(`agendar retorno (${d}/${m})`)
   }
+  if (pend.cuidados.length > 0) partes.push(`cuidados (${pend.cuidados.length})`)
   const botao = 'h-8 px-3 rounded-lg border border-petroleo bg-petroleo-50 text-sm font-medium text-petroleo hover:bg-petroleo-100'
 
   if (partes.length === 0) return null
@@ -116,7 +145,11 @@ function LinhaPendencias({ pend, baixando, onDarBaixa }: { pend: PendenciasVoz; 
           <button type="button" onClick={() => onDarBaixa(pend.baixas)} disabled={baixando} className={cn(botao, 'disabled:opacity-50')}>Dar baixa</button>
         )}
         {pend.retorno && <button type="button" onClick={agendarRetorno} className={botao}>Agendar retorno</button>}
+        {pend.cuidados.length > 0 && (
+          <button type="button" onClick={() => void enviarCuidados()} disabled={enviandoCuidados} className={cn(botao, 'disabled:opacity-50')}>Enviar cuidados</button>
+        )}
       </div>
+      {erroCuidados && <p className="mt-1 text-sm text-red-700">{erroCuidados}</p>}
     </div>
   )
 }

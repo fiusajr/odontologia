@@ -31,6 +31,12 @@ describe('sendManual', () => {
     )
   })
 
+  it('kind care grava a linha com type care', async () => {
+    const d = makeDeps()
+    await sendManual(input({ kind: 'care' }), d)
+    expect(d.deliver.mock.calls[0][1].type).toBe('care')
+  })
+
   it('paymentId informado vai para payment_id da linha', async () => {
     const d = makeDeps()
     await sendManual(input({ paymentId: 'pay1' }), d)

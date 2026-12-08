@@ -78,16 +78,16 @@ describe('montarContexto', () => {
     expect(c.dentistas).toBe(dentistas)
   })
   it('pendência de retorno vem das pendências da evolução', () => {
-    const pendencias = { pacienteId: 'p1', pacienteNome: 'Maria', baixas: ['t1'], retorno: { data: '2027-06-01', motivo: 'limpeza', professionalId: 'd1' } }
+    const pendencias = { pacienteId: 'p1', pacienteNome: 'Maria', baixas: ['t1'], retorno: { data: '2027-06-01', motivo: 'limpeza', professionalId: 'd1' }, cuidados: [] }
     expect(montarContexto({ ...base, pendencias: [pendencias] }).pendenciaRetorno).toEqual({
       paciente: { id: 'p1', nome: 'Maria', idade: null }, dataAlvo: '2027-06-01', dentistaId: 'd1', motivo: 'limpeza',
     })
     expect(montarContexto({ ...base, pendencias: [{ ...pendencias, retorno: null }] }).pendenciaRetorno).toBeNull()
   })
   it('várias pendências: prefere a do paciente na tela; senão a mais recente com retorno', () => {
-    const maria = { pacienteId: 'p1', pacienteNome: 'Maria', baixas: [], retorno: { data: '2027-06-01', motivo: 'limpeza', professionalId: 'd1' } }
-    const joao = { pacienteId: 'p2', pacienteNome: 'João', baixas: [], retorno: { data: '2027-07-01', motivo: 'canal', professionalId: 'd2' } }
-    const ze = { pacienteId: 'p3', pacienteNome: 'Zé', baixas: ['t1'], retorno: null }
+    const maria = { pacienteId: 'p1', pacienteNome: 'Maria', baixas: [], retorno: { data: '2027-06-01', motivo: 'limpeza', professionalId: 'd1' }, cuidados: [] }
+    const joao = { pacienteId: 'p2', pacienteNome: 'João', baixas: [], retorno: { data: '2027-07-01', motivo: 'canal', professionalId: 'd2' }, cuidados: [] }
+    const ze = { pacienteId: 'p3', pacienteNome: 'Zé', baixas: ['t1'], retorno: null, cuidados: [] }
     const pendencias = [maria, joao, ze]
     expect(montarContexto({ ...base, pendencias }).pendenciaRetorno?.paciente.id).toBe('p2')
     expect(montarContexto({ ...base, pendencias, pacienteNaTela: { id: 'p1', nome: 'Maria', idade: 30 } }).pendenciaRetorno?.paciente.id).toBe('p1')

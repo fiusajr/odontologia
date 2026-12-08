@@ -65,7 +65,8 @@ export function dedupeKey(
     case 'budget_reminder':
       return `budget_reminder:${parts.budgetId}:${parts.linkId}:${parts.offsetDays}`
     case 'budget':
-      throw new Error('envio de orçamento é manual (sem dedupe_key)')
+    case 'care':
+      throw new Error('envio de orçamento e de cuidados é manual (sem dedupe_key)')
   }
 }
 
@@ -303,6 +304,7 @@ export function planMessages(input: PlanInput): QueueItem[] {
         out.push(...planBudgetReminders(c))
         break
       case 'budget':
+      case 'care':
         break // envio manual: nunca planejado pela rotina
     }
   }

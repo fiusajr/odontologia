@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { format, parseISO } from 'date-fns'
+import { enviarCuidadoCliente, resultadoNaTela } from '@/lib/portal/cuidados/cliente'
+type GuiaAtivo = { id: string; titulo: string }
 
 type Estado = {
   portalLigado: boolean
@@ -18,6 +20,9 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
   const [estado, setEstado] = useState<Estado | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null)
+  const [guias, setGuias] = useState<GuiaAtivo[] | null>(null)
+  const [enviandoCuidado, setEnviandoCuidado] = useState(false)
+  const [copiavel, setCopiavel] = useState<{ rotulo: string; texto: string } | null>(null)
 
   const carregar = useCallback(async () => {
     try {
@@ -65,6 +70,57 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
     }
   }
 
+  async function abrirGuias() {
+    if (guias) {
+      setGuias(null)
+      return
+    }
+    setAviso(null)
+    setCopiavel(null)
+    setEnviandoCuidado(true)
+    try {
+      const res = await fetch('/api/portal/cuidados/guias/ativos', { cache: 'no-store' })
+      const json = (await res.json().catch(() => ({}))) as { guias?: GuiaAtivo[]; error?: string }
+      if (!res.ok || !json.guias) {
+        setAviso({ texto: json.error ?? 'Não foi possível carregar os guias de cuidados.', erro: true })
+        return
+      }
+      const ativos = json.guias
+      if (ativos.length === 0) setAviso({ texto: 'Nenhum guia de cuidados ativo.', erro: true })
+      else setGuias(ativos)
+    } catch {
+      setAviso({ texto: 'Não foi possível carregar os guias de cuidados.', erro: true })
+    } finally {
+      setEnviandoCuidado(false)
+    }
+  }
+
+  async function enviarCuidados(guia: GuiaAtivo) {
+    if (enviandoCuidado) return
+    setEnviandoCuidado(true)
+    setAviso(null)
+    setCopiavel(null)
+    try {
+      const r = await enviarCuidadoCliente({ patient_id: patientId, guide_id: guia.id, via: 'manual' })
+      setGuias(null)
+      const tela = resultadoNaTela(r)
+      setAviso({ texto: tela.texto, erro: tela.erro })
+      setCopiavel(tela.copiavel)
+    } finally {
+      setEnviandoCuidado(false)
+    }
+  }
+
+  async function copiar(texto: string) {
+    try {
+      await navigator.clipboard.writeText(texto)
+      setAviso({ texto: 'Copiado.', erro: false })
+      setCopiavel(null)
+    } catch {
+      setAviso({ texto: 'Não foi possível copiar.', erro: true })
+    }
+  }
+
   if (!estado || !estado.portalLigado) return null
 
   return (
@@ -102,7 +158,26 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
           >
             Gerar novo link
           </button>
+          <button type="button" className={BTN} disabled={!estado.portalLigado || enviandoCuidado} onClick={() => void abrirGuias()}>
+            Enviar cuidados
+          </button>
         </div>
+      )}
+      {guias && (
+        <ul className="mt-2 flex flex-wrap gap-2" aria-label="Guias de cuidados">
+          {guias.map((g) => (
+            <li key={g.id}>
+              <button type="button" className={BTN} disabled={enviandoCuidado} onClick={() => void enviarCuidados(g)}>
+                {g.titulo}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {copiavel && (
+        <button type="button" className={`${BTN} mt-2`} onClick={() => void copiar(copiavel.texto)}>
+          {copiavel.rotulo}
+        </button>
       )}
       {aviso && (
         <p className={`mt-1 ${aviso.erro ? 'text-red-700' : 'text-tinta-2'}`} role="status">
