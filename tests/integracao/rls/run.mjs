@@ -35,6 +35,7 @@ export const EXCLUIR = ler(path.join(REPO, 'supabase/2026-12-03-excluir-paciente
 export const DOCS = ler(path.join(REPO, 'supabase/2026-12-04-documentos-clinicos.sql'))
 export const ETIQUETAS = ler(path.join(REPO, 'supabase/2026-12-04-etiquetas-consulta.sql'))
 export const PORTAL = ler(path.join(REPO, 'supabase/2026-12-04-portal-paciente.sql'))
+export const CUIDADOS = ler(path.join(REPO, 'supabase/2026-12-08-portal-cuidados.sql'))
 export const VOZ = ler(path.join(REPO, 'supabase/2026-12-03-comando-de-voz.sql'))
 export const BLOQUEIOS = ler(path.join(REPO, 'supabase/2026-12-07-bloqueios-agenda.sql'))
 // Colunas de clinics que o usuário pode alterar (lidas do código, sem importar TS).
@@ -1512,7 +1513,7 @@ await cenario('Portal do paciente no banco da produção (antigo + cargos, plano
   const apt = await valor(db, `INSERT INTO appointments (clinic_id, patient_id, professional_id, start_time, end_time)
     VALUES ($1, $2, $3, now() + interval '1 day', now() + interval '1 day 1 hour') RETURNING id`, [clA, pac, prof])
 
-  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, EXCLUIR, DOCS, ETIQUETAS, PORTAL]) await rodar(db, sql)
+  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, EXCLUIR, DOCS, ETIQUETAS, PORTAL, CUIDADOS]) await rodar(db, sql)
   await rodar(db, PORTAL)
 
   confere('todo plano da produção ganha portal_paciente, uma vez só',
@@ -1535,6 +1536,114 @@ await cenario('Portal do paciente no banco da produção (antigo + cargos, plano
   confere('clínica nova no banco da produção depois do portal nasce com {portal} na confirmação e no lembrete',
     (await valor(db, `SELECT count(*)::int FROM message_settings WHERE clinic_id = $1 AND type IN ('confirmation','reminder') AND template LIKE '%{portal}%'`, [clN])) === 2)
 }, { precisaAntigo: true })
+
+const TABELAS_CUIDADOS = ['care_guides', 'patient_care_guides']
+const MODELO_CARE = 'Olá, {paciente}! Seguem os cuidados após seu procedimento na {clinica}: {portal}'
+
+await cenario('Portal: cuidados (banco novo + arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_NOVO)
+  // Clínica A nasce com o schema novo; a B nasce depois do PORTAL (seed sem care), como na produção.
+  const { uid: donoA, clinic: clA } = await cadastrar(db, 'cui-dono-a@exemplo.test', { clinica: 'Clínica A' })
+  await rodar(db, PORTAL)
+  const { clinic: clB } = await cadastrar(db, 'cui-dono-b@exemplo.test', { clinica: 'Clínica B' })
+  await rodar(db, CUIDADOS)
+  await rodar(db, CUIDADOS)
+
+  // ── Modelos iniciais e mensagem care ──
+  const foraDoPadrao = `SELECT count(*)::int FROM clinics c
+    WHERE (SELECT count(*) FROM care_guides g WHERE g.clinic_id = c.id) <> 3
+       OR (SELECT count(*) FROM message_settings m WHERE m.clinic_id = c.id AND m.type = 'care') <> 1`
+  confere('cada clínica tem 3 guias e 1 modelo care, mesmo rodando o arquivo 2x',
+    (await valor(db, 'SELECT count(*)::int FROM clinics')) >= 2 && (await valor(db, foraDoPadrao)) === 0)
+  const guias = (cl) => db.query(`SELECT titulo, palavras_chave::text AS palavras, exclusoes::text AS exclusoes, ativo, length(corpo) > 0 AS corpo
+    FROM care_guides WHERE clinic_id = $1 ORDER BY titulo`, [cl]).then((r) => JSON.stringify(r.rows))
+  const esperado = JSON.stringify([
+    { titulo: 'Clareamento', palavras: '{clareamento}', exclusoes: '{}', ativo: true, corpo: true },
+    { titulo: 'Extração', palavras: '{extração,exodontia,exo}', exclusoes: '{}', ativo: true, corpo: true },
+    { titulo: 'Implante', palavras: '{implante}', exclusoes: '{"remoção de implante",explante}', ativo: true, corpo: true },
+  ])
+  confere('guias da clínica antiga: Extração, Implante e Clareamento com palavras e exclusões', (await guias(clB)) === esperado, await guias(clB))
+  const care = (cl) => um(db, `SELECT enabled, template, config::text AS config FROM message_settings WHERE clinic_id = $1 AND type = 'care'`, [cl])
+  const cB = await care(clB)
+  confere('modelo care ligado, com o texto padrão e sem configuração', cB?.enabled === true && cB.template === MODELO_CARE && cB.config === '{}', cB)
+  await esperaErro('título repetido na mesma clínica (sem contar maiúsculas) é recusado',
+    db.query(`INSERT INTO care_guides (clinic_id, titulo, corpo) VALUES ($1, 'EXTRAÇÃO', 'x')`, [clA]), 'duplicate key')
+
+  const clN = await valor(db, `INSERT INTO clinics (name) VALUES ('Clínica Nova') RETURNING id`)
+  await db.query('SELECT public.seed_message_settings($1)', [clN])
+  const cN = await care(clN)
+  confere('seed_message_settings numa clínica nova cria o modelo care e os 3 guias',
+    cN?.enabled === true && cN.template === MODELO_CARE && (await guias(clN)) === esperado, { cN, guias: await guias(clN) })
+
+  // ── Sem acesso direto: nem authenticated nem anon ──
+  const pac = await valor(db, `INSERT INTO patients (clinic_id, name) VALUES ($1, 'Paciente Cuidados') RETURNING id`, [clA])
+  for (const papel of ['authenticated', 'anon']) {
+    for (const tabela of TABELAS_CUIDADOS) {
+      await db.exec(`SET ROLE ${papel}`)
+      await esperaErro(`${papel} não lê ${tabela}`, db.query(`SELECT * FROM ${tabela}`), 'permission denied')
+      await esperaErro(`${papel} não grava em ${tabela}`,
+        tabela === 'care_guides'
+          ? db.query(`INSERT INTO care_guides (clinic_id, titulo, corpo) VALUES ($1, 'Outro', 'x')`, [clA])
+          : db.query(`INSERT INTO patient_care_guides (clinic_id, patient_id, titulo, corpo, via) VALUES ($1, $2, 'x', 'x', 'manual')`, [clA, pac]),
+        'permission denied')
+      await db.exec('RESET ROLE')
+    }
+    await db.exec(`SET ROLE ${papel}`)
+    await esperaErro(`${papel} não executa seed_care_guides`, db.query('SELECT public.seed_care_guides($1)', [clA]), 'permission denied')
+    await esperaErro(`${papel} não executa save_evolution_with_actions_v2`,
+      db.query(`SELECT public.save_evolution_with_actions_v2($1, $2, NULL, NULL, CURRENT_DATE, 'x', '{}', false, '[]')`, [clA, pac]), 'permission denied')
+    await db.exec('RESET ROLE')
+  }
+  confere('as duas tabelas têm RLS ligada e nenhuma policy',
+    (await valor(db, `SELECT count(*)::int FROM pg_class WHERE relname IN ('care_guides','patient_care_guides') AND relrowsecurity`)) === 2 &&
+    (await valor(db, `SELECT count(*)::int FROM pg_policies WHERE tablename IN ('care_guides','patient_care_guides')`)) === 0)
+
+  // ── messages aceita care ──
+  const msg = await valor(db, `INSERT INTO messages (clinic_id, patient_id, type, direction, phone, body, status)
+    VALUES ($1, $2, 'care', 'out', '5511999990000', 'Cuidados', 'queued') RETURNING id`, [clA, pac])
+  confere("messages aceita type = 'care'", !!msg)
+
+  // ── Excluir paciente: cuidados enviados não são histórico ──
+  const soCuidado = await valor(db, `INSERT INTO patients (clinic_id, name) VALUES ($1, 'Só com cuidados') RETURNING id`, [clA])
+  await db.query(`INSERT INTO patient_care_guides (clinic_id, patient_id, titulo, corpo, via) VALUES ($1, $2, 'Extração', 'texto', 'manual')`, [clA, soCuidado])
+  const rEx = await como(db, donoA, () => valor(db, 'SELECT public.excluir_paciente($1)', [soCuidado]))
+  confere('paciente só com cuidados enviados é excluído e a linha vai junto',
+    rEx?.ok === true &&
+    (await valor(db, 'SELECT count(*)::int FROM patients WHERE id = $1', [soCuidado])) === 0 &&
+    (await valor(db, 'SELECT count(*)::int FROM patient_care_guides WHERE patient_id = $1', [soCuidado])) === 0, rEx)
+
+  // ── Evolução v2: devolve os tratamentos concluídos nesta chamada ──
+  const prof = await valor(db, 'SELECT id FROM professionals WHERE clinic_id = $1 LIMIT 1', [clA])
+  const tratar = (status, nome) => valor(db,
+    `INSERT INTO treatments (clinic_id, patient_id, professional_id, procedure, status) VALUES ($1, $2, $3, $4, $5) RETURNING id`, [clA, pac, prof, nome, status])
+  const acoes = (concluir, andamento, novo) => JSON.stringify([
+    { tipo: 'tratamento', id: concluir, novo_status: 'completed' },
+    { tipo: 'tratamento', id: andamento, novo_status: 'in_progress' },
+    { tipo: 'tratamento_novo', procedimento: novo, dentes: [48], faces: [], status: 'completed' },
+  ])
+  const evoluir = (fn, a) => valor(db,
+    `SELECT public.${fn}($1, $2, NULL, $3, CURRENT_DATE, 'Evolução', '{}', false, $4::jsonb)`, [clA, pac, prof, a])
+  const t1 = await tratar('planned', 'Restauração 11')
+  const t2 = await tratar('planned', 'Canal 21')
+  const r2 = await evoluir('save_evolution_with_actions_v2', acoes(t1, t2, 'Exo 48'))
+  const novo1 = await valor(db, `SELECT id FROM treatments WHERE patient_id = $1 AND procedure = 'Exo 48'`, [pac])
+  const ordenar = (xs) => JSON.stringify([...(xs ?? [])].sort())
+  confere('v2: concluidos traz o tratamento concluído e o novo concluído; o em andamento fica fora',
+    ordenar(r2?.concluidos) === ordenar([t1, novo1]) && !r2.concluidos.includes(t2), { r2, t1, t2, novo1 })
+  confere('v2: id é o da evolução gravada',
+    (await valor(db, 'SELECT count(*)::int FROM evolutions WHERE id = $1 AND patient_id = $2', [r2?.id, pac])) === 1, r2)
+
+  // ── A antiga continua devolvendo o UUID da evolução ──
+  const t3 = await tratar('planned', 'Restauração 12')
+  const t4 = await tratar('planned', 'Canal 22')
+  const r1 = await evoluir('save_evolution_with_actions', acoes(t3, t4, 'Exo 38'))
+  confere('a antiga devolve o UUID da evolução gravada e conclui os tratamentos',
+    typeof r1 === 'string' &&
+    (await valor(db, 'SELECT count(*)::int FROM evolutions WHERE id = $1 AND patient_id = $2', [r1, pac])) === 1 &&
+    (await valor(db, `SELECT count(*)::int FROM treatments WHERE patient_id = $1 AND status = 'completed' AND (id = $2 OR procedure = 'Exo 38')`, [pac, t3])) === 2, r1)
+  confere('a antiga mantém o retorno uuid',
+    (await valor(db, `SELECT pg_get_function_result(oid) FROM pg_proc WHERE proname = 'save_evolution_with_actions'`)) === 'uuid')
+})
 
 // Bloqueios da agenda: trava nas marcações, limpeza do aviso pelos gatilhos, trava do envio e RLS.
 async function verificarBloqueios(db, pre) {
@@ -1631,7 +1740,7 @@ await cenario('Bloqueios da agenda (banco novo + arquivo 2x)', async () => {
 
 await cenario('Bloqueios da agenda no banco da produção (antigo + entregas até o portal; arquivo 2x)', async () => {
   const db = await novoBanco(SCHEMA_ANTIGO)
-  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, VOZ, EXCLUIR, DOCS, ETIQUETAS, PORTAL]) await rodar(db, sql)
+  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, VOZ, EXCLUIR, DOCS, ETIQUETAS, PORTAL, CUIDADOS]) await rodar(db, sql)
   await rodar(db, BLOQUEIOS)
   await rodar(db, BLOQUEIOS)
   await verificarBloqueios(db, 'blq-prod')
