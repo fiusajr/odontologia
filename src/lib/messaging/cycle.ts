@@ -6,6 +6,7 @@ import { createSupabaseQueueRepo } from './repo'
 import { planMessages, staleReason, type PlanInput } from './schedule'
 import { garantirLinkPortal, portalUrl } from '@/lib/portal/links'
 import { normalizePortalConfig } from '@/lib/portal/config'
+import { situacaoFicha } from '@/lib/portal/ficha/regra'
 import { clinicaBloqueada, modulosDoPlanoEmbutido, type Situacao } from '@/lib/plataforma/situacao'
 import { processQueue, type ProcessResult } from './sender'
 import type { MessageKind, MessageSetting, MessagingConfig } from './types'
@@ -71,8 +72,9 @@ const PORTAL_LINKS_POR_CICLO = 200
 const PORTAL_IN_CHUNK = 100
 
 /**
- * Preenche input.portalLinks quando o portal está ligado, no plano e algum modelo ativo usa {portal}.
- * Só pacientes de consultas próximas (confirmação/lembrete). Os links que já existem vêm numa única
+ * Preenche input.portalLinks quando o portal está ligado, no plano e algum modelo ativo usa {portal}
+ * ou há ficha pendente. Só pacientes de consultas próximas (confirmação/lembrete); sem {portal} nos
+ * modelos, só os de ficha pendente (a linha da ficha é o único uso do link). Os links que já existem vêm numa única
  * consulta; só quem não tem link chama garantirLinkPortal (sequencial, até 200 por ciclo).
  * Nunca derruba o ciclo: falha em um paciente só tira a linha da mensagem dele (loga só a mensagem de erro).
  */
@@ -84,10 +86,12 @@ export async function carregarLinksPortal(
 ): Promise<void> {
   try {
     if (!normalizePortalConfig(portalConfig).enabled) return
-    if (!input.settings.some((s) => s.enabled && s.template.includes('{portal}'))) return
+    const usaPortal = input.settings.some((s) => s.enabled && s.template.includes('{portal}'))
+    if (!input.fichaPendente.size && !usaPortal) return
     const plano = await admin.rpc('modulo_no_plano', { p_clinic: clinicId, p_modulo: 'portal_paciente' })
     if (plano.error || plano.data !== true) return
-    const alvos = [...new Set(input.upcoming.map((a) => a.patient_id))].filter((id) => input.patients.get(id)?.birthdate)
+    const alvos = [...new Set(input.upcoming.map((a) => a.patient_id))]
+      .filter((id) => input.patients.get(id)?.birthdate && (usaPortal || input.fichaPendente.has(id)))
     if (!alvos.length) return
 
     for (let i = 0; i < alvos.length; i += PORTAL_IN_CHUNK) {
@@ -113,6 +117,54 @@ export async function carregarLinksPortal(
     }
   } catch (err) {
     console.error('[cron] portal links', clinicId, errorMessage(err))
+  }
+}
+
+/**
+ * Preenche input.fichaPendente: pacientes de consultas a confirmar cuja ficha de saúde não existe ou tem
+ * mais de 6 meses. Só roda com portal, ficha_saude e confirmação ativos, no plano, e com ao menos um modelo
+ * de anamnese na clínica. Nunca derruba o ciclo (loga só a mensagem de erro).
+ */
+export async function carregarFichasPendentes(
+  admin: SupabaseClient,
+  clinicId: string,
+  portalConfig: unknown,
+  input: PlanInput,
+): Promise<void> {
+  try {
+    const cfg = normalizePortalConfig(portalConfig)
+    if (!cfg.enabled || !cfg.ficha_saude) return
+    if (!input.settings.some((s) => s.enabled && s.type === 'confirmation')) return
+    const plano = await admin.rpc('modulo_no_plano', { p_clinic: clinicId, p_modulo: 'portal_paciente' })
+    if (plano.error || plano.data !== true) return
+    const alvos = [...new Set(input.upcoming.filter((a) => a.status === 'scheduled').map((a) => a.patient_id))]
+      .filter((id) => input.patients.get(id)?.birthdate)
+    if (!alvos.length) return
+
+    const modelos = await admin.from('anamnesis_templates').select('id').eq('clinic_id', clinicId).limit(1)
+    check(modelos.error)
+    if (!modelos.data?.length) return
+
+    const ultima = new Map<string, string>()
+    for (let i = 0; i < alvos.length; i += PORTAL_IN_CHUNK) {
+      const { data, error } = await admin
+        .from('anamneses')
+        .select('patient_id, created_at')
+        .eq('clinic_id', clinicId)
+        .in('patient_id', alvos.slice(i, i + PORTAL_IN_CHUNK))
+        // Mais nova primeiro: se o limite de linhas do PostgREST cortar o lote, corta as antigas.
+        .order('created_at', { ascending: false })
+      check(error)
+      for (const r of (data ?? []) as { patient_id: string; created_at: string }[]) {
+        const atual = ultima.get(r.patient_id)
+        if (!atual || r.created_at > atual) ultima.set(r.patient_id, r.created_at)
+      }
+    }
+    for (const id of alvos) {
+      if (situacaoFicha(ultima.get(id) ?? null, input.now, input.cfg.timezone) !== 'em_dia') input.fichaPendente.add(id)
+    }
+  } catch (err) {
+    console.error('[cron] ficha', clinicId, errorMessage(err))
   }
 }
 
@@ -227,6 +279,7 @@ async function prepareClinic(admin: SupabaseClient, conn: Conn, now: Date): Prom
     settings,
     now,
   })
+  await carregarFichasPendentes(admin, clinicId, clinic.portal_config, input)
   await carregarLinksPortal(admin, clinicId, clinic.portal_config, input)
   const items = planMessages(input)
   if (items.length) {

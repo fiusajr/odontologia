@@ -3,7 +3,7 @@ import { acaoPortalPaciente } from '@/lib/portal/pacienteAcao'
 
 const ctx = {
   clinicId: 'c1', patientId: 'p1', portalLigado: true, birthdate: '1990-03-05',
-  pacienteNome: 'Maria Souza', clinicaNome: 'Clínica Sorriso',
+  pacienteNome: 'Maria Souza', clinicaNome: 'Clínica Sorriso', fichaLigada: true,
 }
 
 function deps(over: Record<string, unknown> = {}) {
@@ -40,6 +40,40 @@ describe('acaoPortalPaciente', () => {
     const corpo = d.enviar.mock.calls[0][0]
     expect(corpo).toBe(
       'Olá, Maria! Este é o seu acesso ao portal da Clínica Sorriso, para ver e remarcar consultas, tratamento e pagamentos: https://x.test/p/t',
+    )
+  })
+
+  it('ficha sem data de nascimento devolve 422 com a mensagem de enviar', async () => {
+    const d = deps()
+    const r = await acaoPortalPaciente('ficha', { ...ctx, birthdate: null }, d)
+    expect(r.status).toBe(422)
+    expect(r.body.error).toBe('Cadastre a data de nascimento do paciente para enviar o link.')
+    expect(d.enviar).not.toHaveBeenCalled()
+  })
+
+  it('ficha com portal desligado devolve 422', async () => {
+    const d = deps()
+    const r = await acaoPortalPaciente('ficha', { ...ctx, portalLigado: false }, d)
+    expect(r.status).toBe(422)
+    expect(r.body.error).toBe('Ligue o portal em Configurações → Portal do paciente.')
+    expect(d.garantir).not.toHaveBeenCalled()
+  })
+
+  it('ficha com a ficha desligada devolve 422', async () => {
+    const d = deps()
+    const r = await acaoPortalPaciente('ficha', { ...ctx, fichaLigada: false }, d)
+    expect(r.status).toBe(422)
+    expect(r.body.error).toBe('Ligue a ficha de saúde em Configurações → Portal do paciente.')
+    expect(d.garantir).not.toHaveBeenCalled()
+    expect(d.enviar).not.toHaveBeenCalled()
+  })
+
+  it('ficha ok manda o texto com /ficha e o primeiro nome', async () => {
+    const d = deps()
+    const r = await acaoPortalPaciente('ficha', ctx, d)
+    expect(r.status).toBe(200)
+    expect(d.enviar.mock.calls[0][0]).toBe(
+      'Olá, Maria! Antes da sua próxima consulta na Clínica Sorriso, preencha sua ficha de saúde: https://x.test/p/t/ficha',
     )
   })
 

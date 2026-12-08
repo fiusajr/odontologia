@@ -34,6 +34,8 @@ export interface PlanInput {
   budgets: BudgetReminderRow[]
   /** patient_id -> link do portal (só quem tem link; sem entrada, a linha {portal} some) */
   portalLinks: Map<string, string>
+  /** pacientes com ficha de saúde nova ou a revisar (a confirmação leva o pedido da ficha) */
+  fichaPendente: Set<string>
 }
 
 export function dedupeKey(
@@ -99,6 +101,13 @@ type Ctx = {
 
 type Partial_ = Omit<QueueItem, 'clinic_id' | 'phone' | 'body' | 'patient_id' | 'type'>
 
+/** Linha fixa que pede a ficha de saúde na confirmação (url do portal + /ficha). */
+function linhaFicha(url: string): string {
+  return `
+
+Antes da consulta, atualize sua ficha de saúde: ${url}/ficha`
+}
+
 function build(
   c: Ctx,
   t: { patient: PatientRow; phone: string },
@@ -133,8 +142,7 @@ function planAppointmentReminders(c: Ctx, type: 'confirmation' | 'reminder'): Qu
     if (a.status !== status || start <= now || start > limit) continue
     const t = c.target(a.patient_id)
     if (!t) continue
-    out.push(
-      build(
+    const item = build(
         c,
         t,
         {
@@ -146,8 +154,10 @@ function planAppointmentReminders(c: Ctx, type: 'confirmation' | 'reminder'): Qu
           dedupe_key: dedupeKey(type, { appointmentId: a.id, startTime: a.start_time }),
         },
         { appointment: a },
-      ),
-    )
+      )
+    const url = c.input.portalLinks.get(t.patient.id)
+    if (type === 'confirmation' && url && c.input.fichaPendente.has(t.patient.id)) item.body += linhaFicha(url)
+    out.push(item)
   }
   return out
 }

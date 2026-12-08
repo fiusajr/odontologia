@@ -29,11 +29,13 @@ async function carregar(admin: SupabaseClient, clinicId: string, id: string) {
   const plano = await admin.rpc('modulo_no_plano', { p_clinic: clinicId, p_modulo: 'portal_paciente' })
   check(plano.error)
   const c = cli.data as { name: string; portal_config: unknown }
+  const cfg = normalizePortalConfig(c.portal_config)
   const p = pac.data as { id: string; name: string; birthdate: string | null }
   return {
     paciente: p,
     clinicaNome: c.name,
-    portalLigado: normalizePortalConfig(c.portal_config).enabled && plano.data === true,
+    portalLigado: cfg.enabled && plano.data === true,
+    fichaLigada: cfg.ficha_saude,
   }
 }
 
@@ -81,7 +83,7 @@ export async function POST(req: NextRequest, rc: RouteContext<'/api/portal/pacie
     return acaoPortalPaciente(
       acao as AcaoPortal,
       {
-        clinicId, patientId: id, portalLigado: info.portalLigado, birthdate: info.paciente.birthdate,
+        clinicId, patientId: id, portalLigado: info.portalLigado, fichaLigada: info.fichaLigada, birthdate: info.paciente.birthdate,
         pacienteNome: info.paciente.name, clinicaNome: info.clinicaNome,
       },
       {

@@ -49,11 +49,18 @@ export function mascaraTelefone(v: string | null | undefined): string {
 // (ex.: "ramal 2"); senão mostra como foi gravado.
 const SO_NUMERO = /^[\d\s()+.\-/]*$/
 
+/** Dígitos do telefone, sem o 55 do país quando vem colado (mais de 11 dígitos); null se tem texto junto. */
+export function digitosTelefone(v: string | null | undefined): string | null {
+  const s = (v ?? '').trim()
+  if (!SO_NUMERO.test(s)) return null
+  const d = soDigitos(s)
+  return d.length > 11 && d.startsWith('55') ? d.slice(2) : d
+}
+
 export function exibirTelefone(v: string | null | undefined): string {
   const s = (v ?? '').trim()
-  let d = soDigitos(s)
-  if (d.length > 11 && d.startsWith('55')) d = d.slice(2)
-  return SO_NUMERO.test(s) && (d.length === 10 || d.length === 11) ? mascaraTelefone(d) : s
+  const d = digitosTelefone(s)
+  return d && (d.length === 10 || d.length === 11) ? mascaraTelefone(d) : s
 }
 
 export function exibirCpfCnpj(v: string | null | undefined): string {

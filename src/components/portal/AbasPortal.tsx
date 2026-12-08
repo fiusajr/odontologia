@@ -8,7 +8,7 @@ const ABAS = [
   { rota: '/consultas', rotulo: 'Consultas', icone: '📅' },
   { rota: '/tratamento', rotulo: 'Tratamento', icone: '🦷' },
   { rota: '/pagar', rotulo: 'Pagar', icone: '💳' },
-  { rota: '/docs', rotulo: 'Docs e cuidados', icone: '📄' },
+  { rota: '/docs', rotulo: 'Cuidados', icone: '📄' },
 ]
 
 export default function AbasPortal({ token }: { token: string }) {
