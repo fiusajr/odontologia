@@ -21,7 +21,7 @@ O preenchimento da anamnese, inclusive por voz, é explicado em [Pacientes](#pac
 
 O paciente pode preencher a própria ficha de saúde e atualizar o cadastro pelo portal, sem ligar para a clínica.
 
-**O que o paciente vê.** No **Início** do portal aparece o cartão **Atualize sua ficha de saúde** ("Leva uns 2 minutos"). Ele passa por dois passos: **Seus dados** (telefone, e-mail, endereço e convênio) e **Sua saúde** (as perguntas do modelo de anamnese da clínica). Nome, CPF, data de nascimento e WhatsApp não mudam por ali: o portal mostra "Para mudar, fale com a clínica". Se o paciente já tem ficha, ele pode tocar em **Nada mudou** para confirmar as respostas anteriores. Ao escolher **Particular**, o convênio e a carteirinha são limpos.
+**O que o paciente vê.** No **Início** do portal aparece o cartão **Atualize sua ficha de saúde** ("Leva uns 2 minutos"). Ele passa por dois passos: **Seus dados** (telefone, e-mail, endereço e convênio) e **Sua saúde** (as perguntas do modelo de anamnese da clínica). Nome, CPF, data de nascimento e WhatsApp não mudam por ali: o portal mostra "Para mudar, fale com a clínica". Se o paciente já tem ficha, ele pode tocar em **Nada mudou** (ou enviar sem mexer nas respostas) para confirmar as respostas anteriores. Se algum dado do cadastro estiver em formato errado (ex.: telefone sem DDD), o portal mostra o que corrigir embaixo do campo. Ao escolher **Particular**, o convênio e a carteirinha são limpos.
 
 **Quando o cartão aparece.** Quando o paciente não tem ficha ou a última ficha tem mais de 6 meses. Se a ficha está em dia, o portal mostra "Sua ficha de saúde está em dia", com a opção **Atualizar mesmo assim**.
 

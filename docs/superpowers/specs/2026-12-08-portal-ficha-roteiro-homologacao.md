@@ -6,7 +6,7 @@ Para quem vai testar: siga na ordem. Marque cada item. Se algo não bater, pare 
 
 > **⚠️ ATENÇÃO: PRIMEIRO O SQL, DEPOIS O DEPLOY. NUNCA AO CONTRÁRIO.**
 >
-> O arquivo `supabase/2026-12-08-portal-ficha.sql` roda na homologação **antes do merge do PR**, e na produção **antes do merge `develop` para `main`**. Ele deve rodar **depois** de `supabase/2026-12-08-portal-cuidados.sql`. Se o código novo for para o ar antes do SQL, o cartão e a página da ficha do portal dão erro. Pode rodar mais de uma vez sem problema.
+> O arquivo `supabase/2026-12-08-portal-ficha.sql` roda na homologação **antes do merge do PR**, e na produção **antes do merge `develop` para `main`**. Ele deve rodar **depois** de `supabase/2026-12-08-portal-cuidados.sql`. Se o código novo for para o ar antes do SQL: o envio da ficha falha para **todos** os pacientes ("Erro interno. Tente novamente."), enquanto a linha da ficha **já sai** na mensagem de confirmação; o cartão do Início some e a página `/ficha` mostra "A ficha de saúde não está disponível agora" (a leitura da última ficha usa as colunas novas). Por isso o SQL antes do deploy é obrigatório. Pode rodar mais de uma vez sem problema.
 
 Regras do recurso (para conferir mais adiante):
 - O cartão **Atualize sua ficha de saúde** aparece no Início do portal para o paciente **sem ficha** ou com a **última ficha com mais de 6 meses**. Exatamente 6 meses ainda conta como em dia.
@@ -68,11 +68,13 @@ Use o paciente 2. Para envelhecer a ficha dele:
 
 - [ ] Envelhecer de novo a ficha mais recente do paciente 2 (seção C). No portal, no passo **Sua saúde**, mudar uma resposta (ex.: Não para Sim) e tocar em **Enviar** (em vez de Nada mudou).
 - [ ] Na equipe: a nova ficha tem o selo **Preenchida pelo paciente em dd/mm/aaaa** (não "Confirmada"), com a resposta alterada.
+- [ ] Envelhecer de novo a ficha mais recente. No passo **Sua saúde**, **não** mexer em nada e tocar em **Enviar**: na equipe, a nova ficha tem o selo **Confirmada pelo paciente sem mudanças em dd/mm/aaaa**, com as observações da anterior (igual a tocar em **Nada mudou**).
 
 ## E. Atualização do cadastro
 
 - [ ] No passo **Seus dados** do paciente 1, mudar telefone, e-mail e endereço e enviar. Na ficha do paciente (equipe), os dados aparecem atualizados.
-- [ ] Telefone com poucos dígitos, e-mail sem `@` ou CEP incompleto: o portal recusa com "Confira os dados e tente de novo.".
+- [ ] Telefone com poucos dígitos, e-mail sem `@` ou CEP incompleto: ao tocar em **Continuar**, o passo **Seus dados** não avança e mostra a mensagem embaixo de cada campo errado (ex.: "Telefone inválido. Use DDD + número.", "E-mail inválido.", "CEP deve ter 8 números."). Corrigir ou apagar o campo faz a mensagem sumir e o passo avança.
+- [ ] Cadastro antigo: na equipe, gravar no paciente 1 o telefone `11 3333-4444 ramal 2`. No portal, o telefone aparece como foi gravado e o **Continuar** aponta "Telefone inválido. Use DDD + número." até o paciente corrigir. Com o telefone `5511988887777` (como o agente grava), o portal mostra `(11) 98888-7777` e o envio grava `11988887777`.
 - [ ] Escolher um convênio, preencher carteirinha e validade, enviar: gravou. Depois escolher **Particular** (mesmo com a carteirinha preenchida) e enviar: na equipe, convênio, carteirinha e validade ficam **vazios**.
 
 ## F. Campos protegidos
