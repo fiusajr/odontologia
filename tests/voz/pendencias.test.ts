@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { comPendencias, juntarCuidados, pendenciaDeRetorno, semBaixa, semCuidado, semPaciente, semRetorno } from '@/lib/voz/pendencias'
+import { comCuidados, comPendencias, juntarCuidados, pendenciaDeRetorno, semBaixa, semCuidado, semPaciente, semRetorno } from '@/lib/voz/pendencias'
 
 const p = { pacienteId: 'p1', pacienteNome: 'Maria', baixas: ['t1', 't2'], retorno: { data: '2027-06-01', motivo: 'limpeza', professionalId: 'd1' }, cuidados: [] as { guide_id: string; titulo: string; treatment_ids: string[] }[] }
 const q = { pacienteId: 'p2', pacienteNome: 'João', baixas: ['t3'], retorno: { data: '2027-07-01', motivo: 'canal', professionalId: 'd2' }, cuidados: [] as { guide_id: string; titulo: string; treatment_ids: string[] }[] }
@@ -60,6 +60,18 @@ describe('pendências da evolução (lista por paciente)', () => {
     ])
     expect(juntarCuidados([], [])).toEqual([])
     expect(antigos).toEqual([{ guide_id: 'g1', titulo: 'Extração', treatment_ids: ['t1'] }])
+  })
+  it('comCuidados: junta na linha do paciente sem mexer no resto; sem linha, cria uma só com cuidados', () => {
+    const extracao = { patient_id: 'p1', paciente_nome: 'Maria', guide_id: 'g1', titulo: 'Extração', treatment_ids: ['t1'] }
+    expect(comCuidados([p, q], 'p1', 'Maria Silva', [extracao])).toEqual([
+      { ...p, cuidados: [{ guide_id: 'g1', titulo: 'Extração', treatment_ids: ['t1'] }] },
+      q,
+    ])
+    expect(comCuidados([q], 'p1', 'Maria Silva', [extracao])).toEqual([
+      q,
+      { pacienteId: 'p1', pacienteNome: 'Maria Silva', baixas: [], retorno: null, cuidados: [{ guide_id: 'g1', titulo: 'Extração', treatment_ids: ['t1'] }] },
+    ])
+    expect(comCuidados([p, q], 'p1', 'Maria Silva', [])).toEqual([p, q])
   })
   it('pendenciaDeRetorno: a do paciente na tela, senão a mais recente com retorno', () => {
     expect(pendenciaDeRetorno([p, q], null)).toBe(q)

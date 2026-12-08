@@ -67,6 +67,8 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
   const [avisosCuidados, setAvisosCuidados] = useState<{ chave: number; sugestao: SugestaoCuidado }[]>([])
   const proximoAviso = useRef(0)
   const enviadosNaEspera = useRef<(SugestaoCuidado & ResultadoEnvio)[]>([])
+  // Lido quando a resposta dos cuidados chega (a qualquer momento): a baixa está aberta agora?
+  const baixaAberta = useRef(false)
   // Troca da situação direto no registro: o que falta confirmar, o registro gravando e o erro.
   const [troca, setTroca] = useState<{ id: string; novo: TreatmentStatus; passo: 'pedirData' | 'perguntarMaterial'; data: string } | null>(null)
   const [trocando, setTrocando] = useState<string | null>(null)
@@ -169,6 +171,7 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
 
   // Concluir um tratamento deixa o material "pendente" (gatilho do banco): abre a baixa em seguida.
   // Os cuidados do tratamento concluído vêm depois da baixa (ou logo, sem baixa); falha da rota não mostra nada.
+  // O pedido dos cuidados corre em paralelo e nunca segura a baixa (no automático ele envia o WhatsApp).
   async function aposSalvar(id: string, status: TreatmentStatus, anterior: TreatmentStatus | null) {
     setModalOpen(false)
     setEditingTreatment(null)
@@ -176,22 +179,27 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
     onTreatmentSaved?.()
     window.dispatchEvent(new Event('odontoRefresh'))
     if (status !== 'completed' || anterior === 'completed') return
-    const [{ data }, cuidados] = await Promise.all([
-      createClient().from('treatments').select('material_status').eq('id', id).single(),
-      pedirCuidados([id]),
-    ])
-    const comBaixa = data?.material_status === 'pendente'
-    if (comBaixa) setBaixaId(id)
+    const pedido = pedirCuidados([id])
+    const { data } = await createClient().from('treatments').select('material_status').eq('id', id).single()
+    if (data?.material_status === 'pendente') abrirBaixa(id)
+    const cuidados = await pedido
     if (cuidados?.modo === 'aviso') {
+      // A fila só aparece com a baixa fechada (ver o render).
       const novos = cuidados.sugestoes.map((sugestao) => ({ chave: ++proximoAviso.current, sugestao }))
       setAvisosCuidados((a) => [...a, ...novos])
     } else if (cuidados?.modo === 'automatico') {
-      if (comBaixa) enviadosNaEspera.current.push(...cuidados.enviados)
+      if (baixaAberta.current) enviadosNaEspera.current.push(...cuidados.enviados)
       else mostrarAvisoEnviados(cuidados.enviados)
     }
   }
 
+  function abrirBaixa(id: string) {
+    baixaAberta.current = true
+    setBaixaId(id)
+  }
+
   function fecharBaixa() {
+    baixaAberta.current = false
     setBaixaId(null)
     loadData()
     const enviados = enviadosNaEspera.current
@@ -292,7 +300,7 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
                   </div>
                   {t.status === 'completed' && t.material_status === 'pendente' && (
                     <button
-                      onClick={() => setBaixaId(t.id)}
+                      onClick={() => abrirBaixa(t.id)}
                       className="relative mr-5 shrink-0 px-3 py-1.5 rounded-lg border border-petroleo text-petroleo text-xs font-medium hover:bg-petroleo-50 transition-colors"
                     >
                       Dar baixa

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { pedirCuidados, resultadoNaTela, textoDoEnviado } from '@/lib/portal/cuidados/cliente'
+import { cuidadosAte, pedirCuidados, resultadoNaTela, textoDoEnviado } from '@/lib/portal/cuidados/cliente'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -58,5 +58,23 @@ describe('textoDoEnviado (aviso do modo automático)', () => {
   it('sem acesso', () => {
     expect(textoDoEnviado({ ...base, resultado: 'sem_acesso', titulo: 'Extração', corpo: 'C' }))
       .toBe('Maria não tem acesso ao portal; cuidados não enviados.')
+  })
+})
+
+describe('cuidadosAte (espera curta pela resposta)', () => {
+  afterEach(() => vi.useRealTimers())
+  const corpo = { modo: 'aviso' as const, sugestoes: [] }
+  it('resposta dentro do prazo', async () => {
+    expect(await cuidadosAte(Promise.resolve(corpo), 3000)).toBe(corpo)
+  })
+  it('prazo esgotado devolve null', async () => {
+    vi.useFakeTimers()
+    const nunca = new Promise<typeof corpo>(() => {})
+    const r = cuidadosAte(nunca, 3000)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await r).toBeNull()
+  })
+  it('sem pedido devolve null', async () => {
+    expect(await cuidadosAte(null, 3000)).toBeNull()
   })
 })

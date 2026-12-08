@@ -58,6 +58,22 @@ export function juntarCuidados(antigos: PendenciasVoz['cuidados'], novos: Sugest
 }
 
 /**
+ * Sugestões de cuidados que chegaram depois (a evolução por voz não espera por elas): entram na linha do
+ * paciente, sem mexer em baixas e retorno; sem linha, cria uma só com os cuidados.
+ */
+export function comCuidados(
+  lista: PendenciasVoz[],
+  pacienteId: string,
+  pacienteNome: string,
+  sugestoes: SugestaoCuidado[],
+): PendenciasVoz[] {
+  if (sugestoes.length === 0) return lista
+  const atual = lista.find((x) => x.pacienteId === pacienteId)
+  if (!atual) return [...lista, { pacienteId, pacienteNome, baixas: [], retorno: null, cuidados: juntarCuidados([], sugestoes) }]
+  return lista.map((x) => (x === atual ? { ...x, cuidados: juntarCuidados(x.cuidados, sugestoes) } : x))
+}
+
+/**
  * Pendência de retorno que vale para a voz: a do paciente na tela, se tiver retorno; senão a mais
  * recente com retorno.
  */

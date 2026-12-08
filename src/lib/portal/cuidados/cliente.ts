@@ -58,3 +58,14 @@ export function textoDoEnviado(e: SugestaoCuidado & ResultadoEnvio): string {
   if (e.resultado === 'salvo_sem_whatsapp') return e.aviso
   return `${e.paciente_nome} não tem acesso ao portal; cuidados não enviados.`
 }
+
+/**
+ * Espera a resposta de `pedirCuidados` por no máximo `ms`: a tela nunca fica presa num envio lento
+ * (o modo automático manda o WhatsApp dentro da rota). Sem pedido ou prazo esgotado: null.
+ */
+export function cuidadosAte(pedido: Promise<RespostaConcluidos | null> | null, ms: number): Promise<RespostaConcluidos | null> {
+  if (!pedido) return Promise.resolve(null)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const prazo = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms) })
+  return Promise.race([pedido, prazo]).finally(() => clearTimeout(timer))
+}
