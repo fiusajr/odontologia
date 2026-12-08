@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import type { AnamnesisQuestion } from '@/types'
 import { errosCadastro, type DadosCadastro } from '@/lib/portal/ficha/validar'
-import { ENDERECO_VAZIO, dadosIniciais, montarCorpoEnvio, telefoneDigitado } from '@/lib/portal/ficha/cliente'
+import { ENDERECO_VAZIO, dadosIniciais, escolherEnvio, montarCorpoEnvio, telefoneDigitado } from '@/lib/portal/ficha/cliente'
 
 type Props = {
   token: string
@@ -68,11 +68,13 @@ export default function FormFicha(p: Props) {
     setEnviando(true)
     setErro(null)
     try {
+      // Na revisão, "Enviar" sem mexer em nenhuma resposta também vai como "Nada mudou".
+      const envio = escolherEnvio(nadaMudou, p.revisadaId, respostas, p.respostas)
       const corpo = montarCorpoEnvio({
         dados,
         templateId: p.templateId,
-        respostas: nadaMudou ? p.respostas : respostas,
-        nadaMudou,
+        respostas: envio.respostas,
+        nadaMudou: envio.nadaMudou,
         revisadaId: p.revisadaId,
       })
       const res = await fetch(`/p/${p.token}/api/ficha`, {
