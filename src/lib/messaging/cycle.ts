@@ -152,6 +152,8 @@ export async function carregarFichasPendentes(
         .select('patient_id, created_at')
         .eq('clinic_id', clinicId)
         .in('patient_id', alvos.slice(i, i + PORTAL_IN_CHUNK))
+        // Mais nova primeiro: se o limite de linhas do PostgREST cortar o lote, corta as antigas.
+        .order('created_at', { ascending: false })
       check(error)
       for (const r of (data ?? []) as { patient_id: string; created_at: string }[]) {
         const atual = ultima.get(r.patient_id)

@@ -174,6 +174,13 @@ describe('carregarFichasPendentes', () => {
     expect([...inp.fichaPendente]).toEqual(['p1'])
   })
 
+  it('anamneses vêm da mais nova para a mais antiga (o limite de linhas nunca corta a mais nova)', async () => {
+    const f = fakeFicha()
+    await carregarFichasPendentes(f.admin, 'c1', ON_FICHA, inputFicha())
+    const ordem = f.chamadas.filter((c) => c.tabela === 'anamneses' && c.metodo === 'order')
+    expect(ordem).toEqual([{ tabela: 'anamneses', metodo: 'order', args: ['created_at', { ascending: false }] }])
+  })
+
   it('ficha_saude desligada, portal desligado, sem confirmação ativa, fora do plano ou sem modelo: vazio', async () => {
     const casos: [unknown, ReturnType<typeof fakeFicha>, Partial<PlanInput>][] = [
       [{ enabled: true, ficha_saude: false }, fakeFicha(), {}],
