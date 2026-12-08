@@ -139,8 +139,8 @@ async function cancelStale(
     [...new Set(rows.map(pick).filter((v): v is string => !!v))]
   const missingPatients = ids((r) => r.patient_id).filter((id) => !patients.has(id))
   const [appointments, payments, budgetStatus, activeLinks, extraPatients] = await Promise.all([
-    byIds<{ id: string; start_time: string; status: string }>(
-      admin, clinicId, 'appointments', 'id, start_time, status', ids((r) => r.appointment_id)),
+    byIds<{ id: string; start_time: string; status: string; block_notified_at: string | null }>(
+      admin, clinicId, 'appointments', 'id, start_time, status, block_notified_at', ids((r) => r.appointment_id)),
     byIds<{ id: string; status: string }>(admin, clinicId, 'payments', 'id, status', ids((r) => r.payment_id)),
     byIds<{ id: string; status: string }>(admin, clinicId, 'budgets', 'id, status', ids((r) => r.budget_id)),
     activeLinkIds(admin, clinicId, ids((r) => r.budget_id)),

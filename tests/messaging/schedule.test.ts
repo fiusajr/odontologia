@@ -195,6 +195,13 @@ describe('staleReason', () => {
     expect(staleReason(r, NOW, ok)).toBe('not_confirmed')
     expect(staleReason(r, NOW, { ...ok, appointment: { ...ok.appointment, status: 'confirmed' } })).toBeNull()
   })
+  it('consulta avisada de bloqueio → block_notice (confirmação e lembrete)', () => {
+    const avisada = { ...ok, appointment: { ...ok.appointment, status: 'confirmed', block_notified_at: '2026-11-01T10:00:00Z' } }
+    expect(staleReason(item, NOW, avisada)).toBe('block_notice')
+    const r = { ...item, type: 'reminder' as const, dedupe_key: 'reminder:a1:2026-11-04T12:00:00.000Z' }
+    expect(staleReason(r, NOW, avisada)).toBe('block_notice')
+    expect(staleReason(r, NOW, { ...avisada, appointment: { ...avisada.appointment, block_notified_at: null } })).toBeNull()
+  })
   it('charge pago', () => {
     const c = { type: 'charge' as const, dedupe_key: 'charge:pay1:1', expires_at: null }
     expect(staleReason(c, NOW, { payment: { status: 'paid' } })).toBe('paid')

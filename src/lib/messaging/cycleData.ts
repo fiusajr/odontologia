@@ -66,6 +66,7 @@ export async function loadPlanInput(
         .select('id, patient_id, start_time, status, professionals(name)')
         .eq('clinic_id', clinicId)
         .in('status', ['scheduled', 'confirmed'])
+        .is('block_notified_at', null)
         .gt('start_time', nowIso)
         .lte('start_time', horizonIso)
         .order('start_time')
