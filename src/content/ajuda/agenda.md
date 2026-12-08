@@ -119,6 +119,36 @@ Com uma etiqueta escolhida, **Ver lista** mostra todas as consultas com essa eti
 
 Para criar, renomear, mudar a cor ou excluir etiquetas, veja [Etiquetas da agenda](#config-etiquetas).
 
+## Bloquear a agenda (férias, ausências, feriados)
+
+Use o bloqueio quando um profissional (ou a clínica toda) não vai atender em um período, como férias, um congresso ou um feriado.
+
+**Criar um bloqueio.** Clique em **Bloquear agenda**, ao lado de **Nova consulta** (é preciso ter permissão para editar a agenda). Preencha:
+
+- **Profissional**: escolha um, ou **Todos os profissionais** para bloquear a clínica inteira;
+- **De** e **Até**: o primeiro e o último dia;
+- **Dia todo**: deixe marcado, ou desmarque para informar o horário de início e de fim;
+- **Motivo**: Férias, Ausência, Evento ou Outro;
+- **Observação**: um texto livre, só para a equipe.
+
+Abaixo das datas, a tela mostra o período que será bloqueado. Com horário e mais de um dia, o período é contínuo: "De 12/01 até 14/01, das 08:00 às 12:00" bloqueia desde as 08:00 do dia 12 até as 12:00 do dia 14, sem interrupção. Para bloquear só as manhãs, crie um bloqueio por dia.
+
+**Na agenda.** O período bloqueado aparece como uma faixa listrada. Clique nela para ver os detalhes. Ali você pode **Editar**, **Excluir** ou **Marcar consulta neste horário**. Encaixes urgentes são permitidos: em **Nova consulta** aparece o alerta "A agenda de ... está bloqueada...", mas a consulta é salva normalmente.
+
+**WhatsApp, portal e voz.** Enquanto o bloqueio existir, o atendente do WhatsApp, o portal do paciente e o comando de voz (Ok Dental) para marcar retorno deixam de oferecer horários naquele período.
+
+**Pacientes que já tinham consulta.** Ao salvar, o sistema lista os pacientes com consulta marcada no período. Cada paciente tem uma caixa de marcação: os marcados com o ✓ recebem uma mensagem de WhatsApp, que você pode editar antes de enviar. Se a clínica usa o portal e o paciente tem data de nascimento cadastrada, a mensagem leva o link do portal para ele remarcar sozinho. Caso contrário, a mensagem pede que ele responda para combinar um novo horário. A mensagem padrão não leva o motivo do bloqueio.
+
+As mensagens saem uma de cada vez, com alguns segundos entre uma e outra, para proteger o número da clínica. Com muitos pacientes, o envio leva alguns minutos: a tela mostra o andamento ("Enviando avisos… 5 de 12") e é preciso manter a janela aberta até o fim. Se o WhatsApp da clínica estiver desconectado, o bloqueio é salvo sem avisar ninguém, e você pode avisar depois, com o WhatsApp conectado, em **Avisar pacientes pendentes**.
+
+Pacientes sem WhatsApp, ou que recusaram receber mensagens, aparecem na lista com o motivo e um link para ligar ou chamar manualmente. O envio respeita o limite diário de mensagens da clínica. Se algum envio falhar ou for interrompido, é possível tentar de novo só para quem ficou sem aviso. Um paciente já avisado por outro bloqueio não recebe uma segunda mensagem. Para os que ficaram sem aviso, use **Avisar pacientes pendentes** nos detalhes do bloqueio.
+
+**Selo "Avisado: aguardando remarcação".** A consulta de um paciente avisado continua marcada e ganha esse selo. Ela deixa de receber os lembretes automáticos, e o paciente pode remarcar pelo portal mesmo dentro da antecedência mínima, escolhendo horários depois do fim do bloqueio. O selo some quando o paciente remarca, quando a recepção muda o horário da consulta ou quando o bloqueio é excluído (os lembretes voltam).
+
+**Excluir um bloqueio.** Excluir **não avisa** os pacientes. A tela mostra quem já tinha sido avisado, para você decidir se vale entrar em contato.
+
+**Folgas fixas.** Almoço e dia da semana sem atendimento não são bloqueios: continuam em **Configurações → Profissionais** (horário de atendimento).
+
 ## Dúvidas comuns
 
 **Por que não aparece o domingo?** A agenda mostra de segunda a sábado.

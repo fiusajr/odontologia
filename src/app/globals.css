@@ -260,6 +260,28 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .fc-dental .ev-pulso { animation: none; }
 }
+/* bloqueio de agenda (férias, ausência, evento): faixa de fundo listrada e acinzentada, rótulo no topo */
+.fc-dental .fc-bg-event.ev-bloqueio {
+  opacity: 1;
+  background-color: --theme(--color-porcelana-2);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 7px,
+    --theme(--color-linha) 7px 13px
+  );
+  box-shadow: inset 2px 0 0 --theme(--color-linha-forte);
+  cursor: pointer;
+}
+.fc-dental .ev-bloqueio-rotulo {
+  margin: 4px 6px 0 7px;
+  overflow: hidden;
+  color: --theme(--color-tinta-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 /* retângulo de 15 min sob o mouse, para marcar consulta */
 .fc-dental .ev-quarto {
   position: absolute;

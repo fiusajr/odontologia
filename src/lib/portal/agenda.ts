@@ -36,7 +36,18 @@ const prazo = (h: number) => erro(409, ERRO_PRAZO.replace('{h}', String(h)))
 const ativa = (status: string) => status === 'scheduled' || status === 'confirmed'
 
 export function podeAlterar(c: ConsultaPortal, agora: Date, horasMinimas: number): boolean {
-  return ativa(c.status) && new Date(c.start_time).getTime() - agora.getTime() >= horasMinimas * HOUR_MS
+  if (!ativa(c.status)) return false
+  // Consulta avisada de bloqueio: o paciente remarca mesmo dentro do prazo mínimo.
+  if (c.block_notified_at) return true
+  return new Date(c.start_time).getTime() - agora.getTime() >= horasMinimas * HOUR_MS
+}
+
+/** Regras da remarcação: com bloqueio futuro, a janela estende para ter `dias_a_frente` dias depois do fim dele. */
+export function regrasRemarcar(c: ConsultaPortal, regras: RegrasAgendamento, agora: Date): RegrasAgendamento {
+  if (!c.bloqueio_fim) return regras
+  const falta = new Date(c.bloqueio_fim).getTime() - agora.getTime()
+  if (!(falta > 0)) return regras
+  return { ...regras, dias_a_frente: regras.dias_a_frente + Math.ceil(falta / DAY_MS) }
 }
 
 const doDia = (cs: Candidato[], dia: string, tz: string) => cs.filter((c) => todayYmd(new Date(c.start), tz) === dia)
@@ -199,13 +210,14 @@ const mesmoInstante = (a: string, b: string) => new Date(a).getTime() === new Da
 /** Candidatos da remarcação no dia pedido. */
 async function candidatosRemarcar(c: ConsultaPortal, sessao: SessaoPortal, agora: Date, deps: PortalAgendaDeps, dia: string) {
   const cfg = await deps.configAgenda(sessao.clinicId)
-  const { profissionais, ocupados } = await deps.carregar(sessao.clinicId, agora, fimJanela(agora, cfg.regras))
+  const regras = regrasRemarcar(c, cfg.regras, agora)
+  const { profissionais, ocupados } = await deps.carregar(sessao.clinicId, agora, fimJanela(agora, regras))
   return horariosRemarcar({
     consulta: c,
     profissional: profissionais.find((p) => p.id === c.professional_id),
     ocupados,
     clinicHours: cfg.hours,
-    regras: cfg.regras,
+    regras,
     agora,
     tz: sessao.clinica.timezone,
     dia,
@@ -291,16 +303,20 @@ export async function consultarHorarios(pedido: PedidoHorarios, sessao: SessaoPo
     const horasMinimas = sessao.clinica.portal_config.horas_minimas_alterar
     if (!podeAlterar(c, agora, horasMinimas)) return prazo(horasMinimas)
     const cfg = await deps.configAgenda(sessao.clinicId)
-    const { profissionais, ocupados } = await deps.carregar(sessao.clinicId, agora, fimJanela(agora, cfg.regras))
+    const regras = regrasRemarcar(c, cfg.regras, agora)
+    const { profissionais, ocupados } = await deps.carregar(sessao.clinicId, agora, fimJanela(agora, regras))
     const todos = janelaRemarcar({
       consulta: c, profissional: profissionais.find((p) => p.id === c.professional_id), ocupados,
-      clinicHours: cfg.hours, regras: cfg.regras, agora, tz,
+      clinicHours: cfg.hours, regras, agora, tz,
     })
     // Sem expediente não há dia a escolher: a tela troca os dias por "Falar com a clínica".
     if (todos === 'sem_expediente') {
       return { status: 200, body: { dias: [], dia: null, horarios: [], aviso: AVISO_SEM_EXPEDIENTE, semExpediente: true } }
     }
-    const r = escolherDia(pedido.dia, diasDisponiveis(cfg.regras, agora, tz), todos, tz)
+    // Consulta avisada: só os dias a partir do fim do bloqueio.
+    const primeiro = c.bloqueio_fim && new Date(c.bloqueio_fim) > agora ? todayYmd(new Date(c.bloqueio_fim), tz) : null
+    const dias = diasDisponiveis(regras, agora, tz).filter((d) => !primeiro || d >= primeiro)
+    const r = escolherDia(pedido.dia, dias, todos, tz)
     return { status: 200, body: { dias: r.dias, dia: r.dia, horarios: r.horarios.map(paraHorario) } }
   }
 

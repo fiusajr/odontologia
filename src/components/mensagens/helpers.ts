@@ -85,6 +85,7 @@ export const ERROR_LABELS: Record<string, string> = {
   paid: 'Pagamento quitado',
   opt_out: 'Paciente optou por não receber',
   expired: 'Expirada',
+  block_notice: 'Paciente avisado de bloqueio da agenda',
   decided: 'Orçamento decidido ou link substituído',
 }
 

@@ -108,6 +108,7 @@ describe('errorLabel', () => {
     expect(errorLabel('paid')).toBe('Pagamento quitado')
     expect(errorLabel('opt_out')).toBe('Paciente optou por não receber')
     expect(errorLabel('expired')).toBe('Expirada')
+    expect(errorLabel('block_notice')).toBe('Paciente avisado de bloqueio da agenda')
   })
   it('outro texto aparece como está', () => {
     expect(errorLabel('Número não possui WhatsApp')).toBe('Número não possui WhatsApp')

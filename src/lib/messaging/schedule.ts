@@ -309,7 +309,7 @@ export function planMessages(input: PlanInput): QueueItem[] {
   return out
 }
 
-export type StaleReason = 'appointment_changed' | 'not_confirmed' | 'paid' | 'opt_out' | 'expired' | 'decided' | null
+export type StaleReason = 'appointment_changed' | 'block_notice' | 'not_confirmed' | 'paid' | 'opt_out' | 'expired' | 'decided' | null
 
 /** start_time embutido em `type:<appointment_id>:<ISO>` (o ISO contém ':'). */
 export function keyStartTime(key: string | null): string | null {
@@ -321,7 +321,7 @@ export function staleReason(
   item: { type: MessageKind; dedupe_key: string | null; expires_at: string | null },
   now: Date,
   ctx: {
-    appointment?: { start_time: string; status: string } | null
+    appointment?: { start_time: string; status: string; block_notified_at?: string | null } | null
     payment?: { status: string } | null
     budget?: { status: string; active_link_id: string | null } | null
     patient?: { whatsapp_opt_out: boolean } | null
@@ -333,6 +333,7 @@ export function staleReason(
   if (item.type === 'confirmation' || item.type === 'reminder') {
     const a = ctx.appointment
     if (!a || a.status === 'cancelled' || a.status === 'no_show') return 'appointment_changed'
+    if (a.block_notified_at) return 'block_notice'
     const keyStart = keyStartTime(item.dedupe_key)
     if (keyStart === null || normalizeIso(keyStart) !== normalizeIso(a.start_time)) {
       return 'appointment_changed'
