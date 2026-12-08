@@ -16,8 +16,11 @@ export async function POST(req: NextRequest) {
     if (!p.ok) return { status: p.status, body: { error: p.error } }
     return salvarEvolucao(clinicId, p.input, {
       rpc: async args => {
-        const { data, error } = await admin.rpc('save_evolution_with_actions', args)
-        return { data: (data as string | null) ?? null, error: error ? { code: error.code, message: error.message } : null }
+        const { data, error } = await admin.rpc('save_evolution_with_actions_v2', args)
+        return {
+          data: (data as { id: string; concluidos: string[] } | null) ?? null,
+          error: error ? { code: error.code, message: error.message } : null,
+        }
       },
     })
   })

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { format, parseISO } from 'date-fns'
-import { enviarCuidadoCliente } from '@/lib/portal/cuidados/cliente'
+import { enviarCuidadoCliente, resultadoNaTela } from '@/lib/portal/cuidados/cliente'
 type GuiaAtivo = { id: string; titulo: string }
 
 type Estado = {
@@ -103,15 +103,9 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
     try {
       const r = await enviarCuidadoCliente({ patient_id: patientId, guide_id: guia.id, via: 'manual' })
       setGuias(null)
-      if ('error' in r) setAviso({ texto: r.error, erro: true })
-      else if (r.resultado === 'enviado') setAviso({ texto: 'Cuidados enviados.', erro: false })
-      else if (r.resultado === 'salvo_sem_whatsapp') {
-        setAviso({ texto: r.aviso, erro: false })
-        setCopiavel({ rotulo: 'Copiar link', texto: r.link })
-      } else {
-        setAviso({ texto: 'Paciente sem acesso ao portal.', erro: false })
-        setCopiavel({ rotulo: 'Copiar texto dos cuidados', texto: [r.titulo, r.corpo].join('\n\n') })
-      }
+      const tela = resultadoNaTela(r)
+      setAviso({ texto: tela.texto, erro: tela.erro })
+      setCopiavel(tela.copiavel)
     } finally {
       setEnviandoCuidado(false)
     }

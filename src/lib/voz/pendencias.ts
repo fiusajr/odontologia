@@ -1,8 +1,9 @@
-// Pendências deixadas pela evolução salva por voz (baixa de material, retorno): uma por paciente. Puro.
+// Pendências deixadas pela evolução salva por voz (baixa de material, retorno, cuidados): uma por paciente. Puro.
 
+import type { SugestaoCuidado } from '@/lib/portal/cuidados/envio'
 import type { PendenciasVoz } from '@/store/vozStore'
 
-const vazia = (p: PendenciasVoz) => p.baixas.length === 0 && !p.retorno
+const vazia = (p: PendenciasVoz) => p.baixas.length === 0 && !p.retorno && p.cuidados.length === 0
 
 /**
  * Nova pendência: substitui a do mesmo paciente (e vai para o fim, a mais recente) ou entra no fim.
@@ -34,6 +35,26 @@ export function semBaixa(lista: PendenciasVoz[], treatmentId: string): Pendencia
     const novo = { ...x, baixas: x.baixas.filter((id) => id !== treatmentId) }
     return vazia(novo) ? [] : [novo]
   })
+}
+
+/** Cuidados do guia `guideId` enviados ao paciente: tira o guia (e a linha, se nada mais restar). */
+export function semCuidado(lista: PendenciasVoz[], pacienteId: string, guideId: string): PendenciasVoz[] {
+  return lista.flatMap((x) => {
+    if (x.pacienteId !== pacienteId) return [x]
+    const novo = { ...x, cuidados: x.cuidados.filter((c) => c.guide_id !== guideId) }
+    return vazia(novo) ? [] : [novo]
+  })
+}
+
+/** Cuidados já pendentes do paciente mais as sugestões novas: um item por guia, tratamentos sem repetir. */
+export function juntarCuidados(antigos: PendenciasVoz['cuidados'], novos: SugestaoCuidado[]): PendenciasVoz['cuidados'] {
+  const lista = antigos.map((c) => ({ ...c, treatment_ids: [...c.treatment_ids] }))
+  for (const n of novos) {
+    const igual = lista.find((c) => c.guide_id === n.guide_id)
+    if (igual) igual.treatment_ids = [...new Set([...igual.treatment_ids, ...n.treatment_ids])]
+    else lista.push({ guide_id: n.guide_id, titulo: n.titulo, treatment_ids: [...n.treatment_ids] })
+  }
+  return lista
 }
 
 /**

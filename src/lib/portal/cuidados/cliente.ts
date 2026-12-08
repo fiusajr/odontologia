@@ -1,4 +1,4 @@
-import type { RespostaConcluidos, ResultadoEnvio } from './envio'
+import type { RespostaConcluidos, ResultadoEnvio, SugestaoCuidado } from './envio'
 
 /** Só para o navegador: importa apenas tipos de envio.ts. */
 export async function pedirCuidados(treatmentIds: string[]): Promise<RespostaConcluidos | null> {
@@ -34,4 +34,27 @@ export async function enviarCuidadoCliente(input: {
   } catch {
     return { error: 'Não foi possível enviar os cuidados. Verifique sua conexão.' }
   }
+}
+
+export type ResultadoNaTela = { texto: string; erro: boolean; copiavel: { rotulo: string; texto: string } | null }
+
+/** O que a tela mostra depois de um envio (botão manual e aviso): mensagem e, se couber, o que copiar. */
+export function resultadoNaTela(r: ResultadoEnvio | { error: string }): ResultadoNaTela {
+  if ('error' in r) return { texto: r.error, erro: true, copiavel: null }
+  if (r.resultado === 'enviado') return { texto: 'Cuidados enviados.', erro: false, copiavel: null }
+  if (r.resultado === 'salvo_sem_whatsapp') {
+    return { texto: r.aviso, erro: false, copiavel: { rotulo: 'Copiar link', texto: r.link } }
+  }
+  return {
+    texto: 'Paciente sem acesso ao portal.',
+    erro: false,
+    copiavel: { rotulo: 'Copiar texto dos cuidados', texto: [r.titulo, r.corpo].join('\n\n') },
+  }
+}
+
+/** Uma linha do aviso do modo automático. */
+export function textoDoEnviado(e: SugestaoCuidado & ResultadoEnvio): string {
+  if (e.resultado === 'enviado') return `Cuidados de ${e.titulo} enviados para ${e.paciente_nome}.`
+  if (e.resultado === 'salvo_sem_whatsapp') return e.aviso
+  return `${e.paciente_nome} não tem acesso ao portal; cuidados não enviados.`
 }

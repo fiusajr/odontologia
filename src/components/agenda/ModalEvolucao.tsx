@@ -14,7 +14,11 @@ import { ModalBaixaMaterial } from '@/components/kits/ModalBaixaMaterial'
 import type { Appointment, Professional } from '@/types'
 import { inicioEvolucao } from '@/lib/pacientes/novaEvolucao'
 import { useAlvoVoz, useVozStore, type AlvoVoz } from '@/store/vozStore'
-import { comPendencias } from '@/lib/voz/pendencias'
+import { comPendencias, juntarCuidados } from '@/lib/voz/pendencias'
+import { AvisoCuidados } from '@/components/cuidados/AvisoCuidados'
+import { mostrarAvisoEnviados } from '@/components/cuidados/AvisoEnviados'
+import { pedirCuidados } from '@/lib/portal/cuidados/cliente'
+import type { ResultadoEnvio, SugestaoCuidado } from '@/lib/portal/cuidados/envio'
 
 interface Evolution {
   id: string
@@ -61,6 +65,9 @@ export function ModalEvolucao({ open, appointment, paciente, profissionalInicial
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const montado = useRef(true)
   const retornoRef = useRef<{ data: string; motivo: string; professionalId: string } | null>(null)
+  // Avisos de cuidados: entram depois de todas as baixas, um por vez; o automático só avisa no fim.
+  const [avisos, setAvisos] = useState<SugestaoCuidado[]>([])
+  const enviadosRef = useRef<(SugestaoCuidado & ResultadoEnvio)[]>([])
   // Estado mais recente para o assistente de voz (que lê/chama a cada evento) e travas contra ações concorrentes.
   const descRef = useRef('')
   const organizadoRef = useRef<string | null>(null) // texto mostrado após a última organização
@@ -127,8 +134,11 @@ export function ModalEvolucao({ open, appointment, paciente, profissionalInicial
 
   const patientName = inicio.patientName
 
-  // Evolução já salva: só a janela de baixa de material fica na tela.
+  // Evolução já salva: só a janela de baixa de material fica na tela, e depois a de cuidados.
   if (fila.length > 0) return <ModalBaixaMaterial key={fila[0]} treatmentId={fila[0]} onClose={proximaBaixa} />
+  if (avisos.length > 0) {
+    return <AvisoCuidados key={`${avisos[0].patient_id}:${avisos[0].guide_id}`} sugestao={avisos[0]} onFechar={proximoAviso} />
+  }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || [])
@@ -204,23 +214,29 @@ export function ModalEvolucao({ open, appointment, paciente, profissionalInicial
         ? { data: dataRetorno(date, retornoSug.acao.dias), motivo: retornoSug.acao.motivo, professionalId }
         : null
 
-    let ids: string[] = []
-    try {
-      const r = await fetch(`/api/tratamentos/material/pendentes?paciente=${encodeURIComponent(patientId)}`)
-      if (r.ok) {
-        const pj = await r.json().catch(() => ({}))
-        if (Array.isArray(pj.ids)) ids = pj.ids.filter((x: unknown): x is string => typeof x === 'string')
-      }
-    } catch {
-      ids = []
-    }
-    // Ok Dental escutando (lido na hora, depois das esperas): baixa e retorno viram pendências, sem abrir janelas.
+    // Tratamentos concluídos nesta evolução: só eles entram nos cuidados (as baixas trazem todas as pendências).
+    const concluidos: string[] = Array.isArray(j.concluidos)
+      ? j.concluidos.filter((x: unknown): x is string => typeof x === 'string')
+      : []
+    const [ids, cuidados] = await Promise.all([baixasPendentes(), pedirCuidados(concluidos)])
+    const sugCuidados = cuidados?.modo === 'aviso' ? cuidados.sugestoes.filter((x) => x.patient_id === patientId) : []
+    const enviados = cuidados?.modo === 'automatico' ? cuidados.enviados : []
+    // Ok Dental escutando (lido na hora, depois das esperas): baixa, retorno e cuidados viram pendências, sem abrir janelas.
     if (useVozStore.getState().ativo) {
-      // Por voz não abre baixa nem nova consulta: ficam na faixa de pendências do Ok Dental.
-      if (ids.length > 0 || retorno) {
+      // Por voz não abre baixa, nova consulta nem aviso: ficam na faixa de pendências do Ok Dental.
+      if (ids.length > 0 || retorno || sugCuidados.length > 0) {
         const v = useVozStore.getState()
-        v.setPendencias(comPendencias(v.pendencias, { pacienteId: patientId, pacienteNome: inicio.patientName, baixas: ids, retorno }))
+        const antigos = v.pendencias.find((x) => x.pacienteId === patientId)?.cuidados ?? []
+        v.setPendencias(comPendencias(v.pendencias, {
+          pacienteId: patientId,
+          pacienteNome: inicio.patientName,
+          baixas: ids,
+          retorno,
+          cuidados: juntarCuidados(antigos, sugCuidados),
+        }))
       }
+      // Automático: já foi enviado, não vira pendência.
+      mostrarAvisoEnviados(enviados)
       if (!montado.current) return { ok: true }
       setLoading(false)
       onSaved(null)
@@ -229,24 +245,53 @@ export function ModalEvolucao({ open, appointment, paciente, profissionalInicial
     }
     if (!montado.current) return { ok: true }
     setLoading(false)
-    if (ids.length === 0) {
+    if (ids.length === 0 && sugCuidados.length === 0) {
+      mostrarAvisoEnviados(enviados)
       onSaved(retorno)
       timerRef.current = setTimeout(onClose, 1500)
       return { ok: true }
     }
-    // O pai fecha este modal no onSaved; só avisa depois das baixas.
+    // O pai fecha este modal no onSaved; só avisa depois das baixas e dos avisos de cuidados.
     retornoRef.current = retorno
+    enviadosRef.current = enviados
     setFila(ids)
+    setAvisos(sugCuidados)
     return { ok: true }
   }
 
+  async function baixasPendentes(): Promise<string[]> {
+    try {
+      const r = await fetch(`/api/tratamentos/material/pendentes?paciente=${encodeURIComponent(patientId)}`)
+      if (!r.ok) return []
+      const pj = await r.json().catch(() => ({}))
+      return Array.isArray(pj.ids) ? pj.ids.filter((x: unknown): x is string => typeof x === 'string') : []
+    } catch {
+      return []
+    }
+  }
+
+  function terminar() {
+    mostrarAvisoEnviados(enviadosRef.current)
+    onSaved(retornoRef.current)
+    onClose()
+  }
+
   function proximaBaixa() {
-    if (fila.length <= 1) {
-      onSaved(retornoRef.current)
-      onClose()
+    if (fila.length > 1) {
+      setFila((f) => f.slice(1))
       return
     }
-    setFila((f) => f.slice(1))
+    // Última baixa: seguem os avisos de cuidados, se houver.
+    setFila([])
+    if (avisos.length === 0) terminar()
+  }
+
+  function proximoAviso() {
+    if (avisos.length > 1) {
+      setAvisos((a) => a.slice(1))
+      return
+    }
+    terminar()
   }
 
   async function handleOrganizar(): Promise<{ ok: boolean; mensagem?: string }> {
