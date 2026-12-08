@@ -34,7 +34,7 @@ export type EventoPortal = {
   clinic_id: string
   patient_id: string
   link_id: string
-  kind: 'acesso_ok' | 'acesso_erro' | 'travado' | 'confirmou' | 'remarcou' | 'desmarcou' | 'marcou' | 'abriu_pagamento'
+  kind: 'acesso_ok' | 'acesso_erro' | 'travado' | 'confirmou' | 'remarcou' | 'desmarcou' | 'marcou' | 'abriu_pagamento' | 'ficha_enviada'
   appointment_id?: string | null
 }
 

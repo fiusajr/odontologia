@@ -39,3 +39,21 @@ describe('cuidados_automatico', () => {
     expect(r.ok && r.config.cuidados_automatico).toBe(true)
   })
 })
+
+describe('ficha_saude', () => {
+  it('sem a chave, padrão true', () => {
+    expect(normalizePortalConfig({}).ficha_saude).toBe(true)
+  })
+  it('false é mantido', () => {
+    expect(normalizePortalConfig({ ficha_saude: false }).ficha_saude).toBe(false)
+  })
+  it('rejeita valor que não é boolean', () => {
+    const r = validatePortalConfig({ ...PORTAL_CONFIG_PADRAO, ficha_saude: 'x' }, new Set())
+    expect(r.ok).toBe(false)
+  })
+  it('ausente na validação vira true', () => {
+    const { ficha_saude: _f, ...resto } = PORTAL_CONFIG_PADRAO
+    const r = validatePortalConfig(resto, new Set())
+    expect(r.ok && r.config.ficha_saude).toBe(true)
+  })
+})
