@@ -277,8 +277,20 @@ export async function planejarAvaliacoes(
         }, { onConflict: 'clinic_id,dedupe_key', ignoreDuplicates: true })
         .select('id')
       check(error)
-      // Sem linha devolvida: já havia mensagem com essa chave (de outro token); a avaliação nova sobraria sem link.
-      if (!data?.length) throw new Error('mensagem de avaliação já existia')
+      if (!data?.length) {
+        // Já havia mensagem com essa chave, com o link de um pedido apagado (ex.: o upsert
+        // gravou mas a resposta deu erro). Se ainda está na fila, passa a levar o link novo
+        // e a avaliação fica; se já saiu ou foi cancelada, a avaliação nova sobraria sem link.
+        const { data: trocadas, error: errTroca } = await admin
+          .from('messages')
+          .update({ body })
+          .eq('clinic_id', clinicId)
+          .eq('dedupe_key', cand.dedupeKey)
+          .eq('status', 'queued')
+          .select('id')
+        check(errTroca)
+        if (!trocadas?.length) throw new Error('mensagem de avaliação já existia')
+      }
       reviewId = null
       planned++
     } catch (err) {

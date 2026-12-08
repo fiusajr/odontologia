@@ -50,7 +50,7 @@ function fakeAdmin(over: Partial<Record<string, (ops: Op[]) => Res>> = {}) {
     const ops: Op[] = []
     chamadas.push({ tabela, ops })
     const chain: Record<string, unknown> = {}
-    for (const k of ['select', 'eq', 'in', 'gte', 'lt', 'lte', 'gt', 'order', 'range', 'insert', 'upsert', 'delete', 'is', 'not', 'limit']) {
+    for (const k of ['select', 'eq', 'in', 'gte', 'lt', 'lte', 'gt', 'order', 'range', 'insert', 'upsert', 'update', 'delete', 'is', 'not', 'limit']) {
       chain[k] = (...args: unknown[]) => { ops.push({ metodo: k, args }); return chain }
     }
     chain.single = (...args: unknown[]) => { ops.push({ metodo: 'single', args }); return chain }
@@ -264,6 +264,51 @@ describe('planejarAvaliacoes', () => {
     expect(apagou[0].ops).toContainEqual({ metodo: 'eq', args: ['clinic_id', 'c1'] })
     expect(err).toHaveBeenCalledWith('[cron] avaliacao', 'c1', 'falhou')
     for (const call of err.mock.calls) expect(JSON.stringify(call)).not.toMatch(/Maria|João|p1|p2|5511/)
+  })
+
+  it('mensagem já existia e ainda na fila: troca o texto pelo link novo e mantém a avaliação', async () => {
+    const f = fakeAdmin({
+      messages: (ops) => {
+        if (ops.some((o) => o.metodo === 'upsert')) return { data: [], error: null } // nada inserido
+        if (ops.some((o) => o.metodo === 'update')) return { data: [{ id: 'm-antiga' }], error: null }
+        return { data: [], error: null }
+      },
+    })
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await planejarAvaliacoes(f.admin, 'c1', input(), NOW, () => TOKEN)).toBe(1)
+
+    const atualizou = f.chamadas.filter((c) => c.tabela === 'messages' && c.ops.some((o) => o.metodo === 'update'))
+    expect(atualizou).toHaveLength(1)
+    const ops = atualizou[0].ops
+    const [upd] = ops.filter((o) => o.metodo === 'update')
+    expect(upd.args[0]).toEqual({
+      body: `Olá, Maria! Como foi sua consulta na Clínica X? Sua opinião ajuda muito: https://app.exemplo/a/${TOKEN}`,
+    })
+    expect(ops).toContainEqual({ metodo: 'eq', args: ['clinic_id', 'c1'] })
+    expect(ops).toContainEqual({ metodo: 'eq', args: ['dedupe_key', 'review:p1:2026-12-07'] })
+    expect(ops).toContainEqual({ metodo: 'eq', args: ['status', 'queued'] })
+
+    expect(f.op('appointment_reviews', 'delete')).toHaveLength(0)
+    expect(err).not.toHaveBeenCalled()
+  })
+
+  it('mensagem já existia e já saiu (ou foi cancelada): apaga a avaliação nova e loga só o erro', async () => {
+    const f = fakeAdmin({
+      messages: (ops) => {
+        if (ops.some((o) => o.metodo === 'upsert')) return { data: [], error: null }
+        if (ops.some((o) => o.metodo === 'update')) return { data: [], error: null } // não estava 'queued'
+        return { data: [], error: null }
+      },
+    })
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await planejarAvaliacoes(f.admin, 'c1', input(), NOW, () => TOKEN)).toBe(0)
+
+    const apagou = f.chamadas.filter((c) => c.tabela === 'appointment_reviews' && c.ops.some((o) => o.metodo === 'delete'))
+    expect(apagou).toHaveLength(1)
+    expect(apagou[0].ops).toContainEqual({ metodo: 'eq', args: ['id', 'r1'] })
+    expect(apagou[0].ops).toContainEqual({ metodo: 'eq', args: ['clinic_id', 'c1'] })
+    expect(err).toHaveBeenCalledWith('[cron] avaliacao', 'c1', 'mensagem de avaliação já existia')
+    for (const call of err.mock.calls) expect(JSON.stringify(call)).not.toMatch(/Maria|p1|5511|AAAA/)
   })
 })
 
