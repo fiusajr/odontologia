@@ -10,10 +10,13 @@ import ShellPortal from '@/components/portal/ShellPortal'
 import CartaoProximaConsulta from '@/components/portal/CartaoProximaConsulta'
 import CartaoParcela from '@/components/portal/CartaoParcela'
 import AtalhosInicio from '@/components/portal/AtalhosInicio'
+import CartaoFicha from '@/components/portal/CartaoFicha'
 import AcoesConsulta from '@/components/portal/AcoesConsulta'
 import { podeAlterar } from '@/lib/portal/agenda'
 import { hojeNoFuso, montarInicio } from '@/lib/portal/visao'
 import { idsTiposAtivosParaMarcar } from '@/lib/portal/pagina'
+import { createFichaDeps } from '@/lib/portal/ficha/repo'
+import { montarTelaFicha } from '@/lib/portal/ficha/envio'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,17 +61,23 @@ export default async function Page({ params, searchParams }: PageProps<'/p/[toke
   const { sessao } = r
   const tz = sessao.clinica.timezone
   let view
+  let mostrarFicha = false
   try {
     const desde = new Date(agora)
     desde.setFullYear(desde.getFullYear() - 1)
-    const [consultas, parcelas, tratamentos, orcamento, cuidados, idsTiposAtivos] = await Promise.all([
+    const [consultas, parcelas, tratamentos, orcamento, cuidados, idsTiposAtivos, tela] = await Promise.all([
       deps.consultas(sessao.clinicId, sessao.patientId, desde),
       deps.parcelas(sessao.clinicId, sessao.patientId),
       deps.tratamentos(sessao.clinicId, sessao.patientId),
       deps.orcamentoPendente(sessao.clinicId, sessao.patientId),
       deps.cuidados(sessao.clinicId, sessao.patientId),
       idsTiposAtivosParaMarcar(sessao),
+      montarTelaFicha(sessao, agora, createFichaDeps(createAdminClient())).catch((e) => {
+        console.error('[portal/page] falha na ficha:', (e as Error).message)
+        return null
+      }),
     ])
+    mostrarFicha = tela?.kind === 'nova' || tela?.kind === 'revisar'
     view = montarInicio({ consultas, parcelas, tratamentos, orcamento, cuidados, agora, config: sessao.clinica.portal_config, tz,
       somenteLeitura: sessao.somenteLeitura, idsTiposAtivos })
   } catch (e) {
@@ -103,6 +112,7 @@ export default async function Page({ params, searchParams }: PageProps<'/p/[toke
         )}
       />
       {view.parcelaDestaque && <CartaoParcela token={token} parcela={view.parcelaDestaque} hoje={hojeNoFuso(agora, tz)} />}
+      {mostrarFicha && <CartaoFicha token={token} />}
       <AtalhosInicio token={token} view={view} />
     </ShellPortal>
   )
