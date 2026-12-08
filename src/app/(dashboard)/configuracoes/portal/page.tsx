@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ChevronLeft, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { usePode } from '@/lib/acesso/tela'
 import type { PortalConfig } from '@/lib/portal/config'
+import { SecaoCuidados } from '@/components/configuracoes/SecaoCuidados'
 
 interface View {
   config: PortalConfig
@@ -33,6 +34,7 @@ export default function PortalConfigPage() {
   const [loadError, setLoadError] = useState('')
   const [enabled, setEnabled] = useState(false)
   const [booking, setBooking] = useState(false)
+  const [cuidadosAuto, setCuidadosAuto] = useState(false)
   const [liberados, setLiberados] = useState<string[]>([])
   const [horas, setHoras] = useState('24')
   const [busy, setBusy] = useState(false)
@@ -52,6 +54,7 @@ export default function PortalConfigPage() {
       setView(data)
       setEnabled(data.config.enabled)
       setBooking(data.config.booking_enabled)
+      setCuidadosAuto(data.config.cuidados_automatico)
       // Tipo desativado/removido no agente some daqui (sem checkbox, não pode voltar no PUT).
       const ativos = new Set(data.tipos.map(t => t.id))
       setLiberados(data.config.tipos_liberados.filter(id => ativos.has(id)))
@@ -79,7 +82,7 @@ export default function PortalConfigPage() {
       const res = await fetch('/api/portal/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled, booking_enabled: booking, tipos_liberados: liberados, horas_minimas_alterar: h }),
+        body: JSON.stringify({ enabled, booking_enabled: booking, tipos_liberados: liberados, horas_minimas_alterar: h, cuidados_automatico: cuidadosAuto }),
       })
       const data = await res.json().catch(() => ({})) as { error?: string }
       if (!mounted.current) return
@@ -181,6 +184,8 @@ export default function PortalConfigPage() {
               </div>
             ))}
           </div>
+
+          <SecaoCuidados automatico={cuidadosAuto} onAutomatico={setCuidadosAuto} somenteLeitura={!podeEditar || busy} />
 
           {error && <p className={errCls}>{error}</p>}
           {podeEditar && (
