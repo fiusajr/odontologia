@@ -116,7 +116,7 @@ export default function FormFicha(p: Props) {
     )
   }
 
-  const erroBox = erro && <p role="alert" className="text-sm text-red-600">{erro}</p>
+  const erroBox = erro && <p role="alert" className="text-sm text-gengiva-escuro">{erro}</p>
 
   if (passo === 1) {
     return (
