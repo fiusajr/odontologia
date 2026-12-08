@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { enviarCuidadoCliente } from '@/lib/portal/cuidados/cliente'
-import type { GuiaCuidado } from '@/lib/portal/cuidados/regras'
+type GuiaAtivo = { id: string; titulo: string }
 
 type Estado = {
   portalLigado: boolean
@@ -20,7 +20,7 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
   const [estado, setEstado] = useState<Estado | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null)
-  const [guias, setGuias] = useState<GuiaCuidado[] | null>(null)
+  const [guias, setGuias] = useState<GuiaAtivo[] | null>(null)
   const [enviandoCuidado, setEnviandoCuidado] = useState(false)
   const [copiavel, setCopiavel] = useState<{ rotulo: string; texto: string } | null>(null)
 
@@ -79,13 +79,13 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
     setCopiavel(null)
     setEnviandoCuidado(true)
     try {
-      const res = await fetch('/api/portal/cuidados/guias', { cache: 'no-store' })
-      const json = (await res.json().catch(() => ({}))) as { guias?: GuiaCuidado[]; error?: string }
+      const res = await fetch('/api/portal/cuidados/guias/ativos', { cache: 'no-store' })
+      const json = (await res.json().catch(() => ({}))) as { guias?: GuiaAtivo[]; error?: string }
       if (!res.ok || !json.guias) {
         setAviso({ texto: json.error ?? 'Não foi possível carregar os guias de cuidados.', erro: true })
         return
       }
-      const ativos = json.guias.filter((g) => g.ativo)
+      const ativos = json.guias
       if (ativos.length === 0) setAviso({ texto: 'Nenhum guia de cuidados ativo.', erro: true })
       else setGuias(ativos)
     } catch {
@@ -95,7 +95,7 @@ export function PortalDoPaciente({ patientId, podeEscrever }: { patientId: strin
     }
   }
 
-  async function enviarCuidados(guia: GuiaCuidado) {
+  async function enviarCuidados(guia: GuiaAtivo) {
     if (enviandoCuidado) return
     setEnviandoCuidado(true)
     setAviso(null)

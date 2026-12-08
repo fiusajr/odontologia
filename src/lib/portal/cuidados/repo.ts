@@ -118,6 +118,18 @@ export async function listarGuias(admin: SupabaseClient, clinicId: string): Prom
   return (data ?? []) as GuiaCuidado[]
 }
 
+/** Só id e título dos guias ativos da clínica, por título (lista do envio manual). */
+export async function listarGuiasAtivos(admin: SupabaseClient, clinicId: string): Promise<{ id: string; titulo: string }[]> {
+  const { data, error } = await admin
+    .from('care_guides')
+    .select('id, titulo')
+    .eq('clinic_id', clinicId)
+    .eq('ativo', true)
+    .order('titulo')
+  check(error)
+  return (data ?? []) as { id: string; titulo: string }[]
+}
+
 export function createGuiasDeps(admin: SupabaseClient): GuiasDeps {
   return {
     async inserirGuia(clinicId, guia) {

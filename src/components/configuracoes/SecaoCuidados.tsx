@@ -136,7 +136,13 @@ export function SecaoCuidados({
       )}
 
       {rascunho && (
-        <div className="space-y-3 border-t border-linha pt-3">
+        <div
+          className="space-y-3 border-t border-linha pt-3"
+          onKeyDown={e => {
+            // Enter num campo do guia não pode enviar o formulário do portal.
+            if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text') e.preventDefault()
+          }}
+        >
           <div>
             <label htmlFor="guia-titulo" className="block text-xs text-tinta-3 mb-1">Título</label>
             <input id="guia-titulo" className={fieldCls} value={rascunho.titulo} disabled={trava} maxLength={60}

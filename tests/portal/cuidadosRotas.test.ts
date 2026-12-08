@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { GuiaCuidado } from '@/lib/portal/cuidados/regras'
 import { salvarGuia, enviarPelaEquipe, type GuiasDeps, type CuidadosDeps } from '@/lib/portal/cuidados/envio'
+import { fakeAdmin } from '../fakeSupabase'
+import { listarGuiasAtivos } from '@/lib/portal/cuidados/repo'
 
 const G1 = '44444444-4444-4444-8444-444444444444'
 const P1 = '55555555-5555-4555-8555-555555555555'
@@ -113,5 +115,19 @@ describe('enviarPelaEquipe', () => {
     const d = cuidadosDeps()
     const r = await enviarPelaEquipe({ ...base, body: { patient_id: P1, guide_id: G1, treatment_ids: 'x', via: 'aviso' } }, d)
     expect(r).toEqual({ status: 422, body: { error: 'Lista de tratamentos inválida.' } })
+  })
+})
+
+describe('listarGuiasAtivos', () => {
+  it('só os ativos da clínica, por título, com id e título', async () => {
+    const { admin, queries } = fakeAdmin(() => ({ data: [{ id: G1, titulo: 'Extração' }], error: null }))
+    expect(await listarGuiasAtivos(admin, 'c1')).toEqual([{ id: G1, titulo: 'Extração' }])
+    expect(queries[0].table).toBe('care_guides')
+    expect(queries[0].calls).toEqual([
+      ['select', 'id, titulo'],
+      ['eq', 'clinic_id', 'c1'],
+      ['eq', 'ativo', true],
+      ['order', 'titulo'],
+    ])
   })
 })
