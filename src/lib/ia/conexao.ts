@@ -117,7 +117,7 @@ export async function getAiView(clinicId: string, deps: AiDeps, now: Date) {
       esgotada,
       agenteParado: incluida && usado >= limiteCentavos(total, 'whatsapp'),
     }
-    conectado = incluida && !esgotada
+    conectado = incluida
   }
   return {
     conectado,
@@ -136,8 +136,7 @@ export async function setVozComando(clinicId: string, ativo: unknown, deps: AiDe
   if (typeof ativo !== 'boolean') return { ok: false, status: 422, error: 'Valor inválido' }
   if (ativo) {
     const acesso = await obterIa(clinicId, deps, 'consultorio', now)
-    const incluida = !!deps.platformKey && (await deps.franquiaCentavos(clinicId)) > 0
-    if (!acesso.ok && !incluida) return { ok: false, status: 409, error: 'Conecte a IA antes de ativar o comando de voz' }
+    if (!acesso.ok && !(!!deps.platformKey && (await deps.franquiaCentavos(clinicId)) > 0)) return { ok: false, status: 409, error: 'Conecte a IA antes de ativar o comando de voz' }
   } else if (!(await deps.getStored(clinicId))) {
     return { ok: true }
   }

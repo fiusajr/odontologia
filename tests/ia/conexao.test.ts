@@ -189,11 +189,11 @@ describe('getAiView com franquia', () => {
   it('80%', async () => {
     const v = await view(2400)
     expect(v).toMatchObject({ chavePropria: false, conectado: true, last4: null })
-    expect(v.franquia).toMatchObject({ incluida: true, percentual: 80, esgotada: false, agenteParado: false })
+    expect(v.franquia).toMatchObject({ incluida: true, percentual: 80, evolucoesRestantes: 125, esgotada: false, agenteParado: false })
   })
   it('100%: esgotada, agente ainda roda', async () => {
     const v = await view(3000)
-    expect(v.conectado).toBe(false)
+    expect(v.conectado).toBe(true)
     expect(v.franquia).toMatchObject({ esgotada: true, agenteParado: false })
   })
   it('110%: agente parado', async () => {
