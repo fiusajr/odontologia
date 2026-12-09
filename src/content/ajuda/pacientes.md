@@ -50,6 +50,8 @@ A primeira aba, **Visão Geral**, mostra as informações de contato, as **Obser
 
 No odontograma, cada dente com tratamento aparece colorido conforme o status (planejado, em andamento, concluído). Clique num dente colorido para ver os detalhes. Há também a visão dos dentes **Decíduos** (de leite).
 
+O paciente vê esse mesmo desenho no portal, na aba **Meu sorriso**: cada dente aparece com uma cor só (concluído, em andamento ou previsto) e, ao tocar, o nome do procedimento e a situação. Valores não aparecem.
+
 ## Anamnese
 
 1. Abra a aba **Anamneses** e clique em **Nova anamnese**.
