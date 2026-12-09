@@ -14,7 +14,7 @@ function parcela(id: string, due: string | null, status: string, over: Partial<P
   return { id, amount: 100, due_date: due, status, installment_number: null, installment_count: null, description: null, invoice_url: 'https://pagar.exemplo/x', ...over } as ParcelaPortal
 }
 function trat(id: string, status: TratamentoPortal['status'], executado_em: string | null = null): TratamentoPortal {
-  return { id, procedure: `Proc ${id}`, status, executado_em }
+  return { id, procedure: `Proc ${id}`, status, executado_em, dentes: [] }
 }
 const base = { consultas: [], parcelas: [], tratamentos: [], orcamento: null, agora: AGORA, config, tz: TZ, somenteLeitura: false, idsTiposAtivos: new Set(['t']) }
 

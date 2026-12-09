@@ -58,6 +58,8 @@ export type TratamentoPortal = {
   procedure: string
   status: 'planned' | 'in_progress' | 'completed' | 'cancelled'
   executado_em: string | null
+  /** Números FDI dos dentes do tratamento, crescentes e sem repetição (faces não saem do servidor). */
+  dentes: number[]
 }
 
 export type ParcelaPortal = {
@@ -193,16 +195,17 @@ export function createPortalDeps(admin: SupabaseClient): PortalDeps {
     async tratamentos(clinicId, patientId) {
       const { data, error } = await admin
         .from('treatments')
-        .select('id, procedure, status, completed_at, date')
+        .select('id, procedure, status, completed_at, date, treatment_teeth(tooth_number)')
         .eq('clinic_id', clinicId)
         .eq('patient_id', patientId)
       check(error)
-      type Linha = { id: string; procedure: string; status: TratamentoPortal['status']; completed_at: string | null; date: string | null }
+      type Linha = { id: string; procedure: string; status: TratamentoPortal['status']; completed_at: string | null; date: string | null; treatment_teeth: { tooth_number: number }[] | null }
       return ((data ?? []) as unknown as Linha[]).map((t) => ({
         id: t.id,
         procedure: t.procedure,
         status: t.status,
         executado_em: t.status === 'completed' ? (t.completed_at ?? t.date) : null,
+        dentes: [...new Set((t.treatment_teeth ?? []).map((d) => d.tooth_number))].sort((a, b) => a - b),
       }))
     },
     async parcelas(clinicId, patientId) {

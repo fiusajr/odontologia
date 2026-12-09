@@ -1,4 +1,5 @@
 import type { TratamentoPortal } from '@/lib/portal/repo'
+import { rotuloDentes } from '@/lib/portal/sorriso'
 import { dataCompleta } from './formato'
 
 function Bloco({ titulo, itens, feito }: { titulo: string; itens: TratamentoPortal[]; feito: boolean }) {
@@ -10,14 +11,20 @@ function Bloco({ titulo, itens, feito }: { titulo: string; itens: TratamentoPort
           <p className="py-3 text-xs text-tinta-3">{feito ? 'Nada concluído ainda.' : 'Nada pendente.'}</p>
         ) : (
           <ul>
-            {itens.map((t) => (
+            {itens.map((t) => {
+              const dentes = rotuloDentes(t.dentes)
+              return (
               <li key={t.id} className="flex items-start justify-between gap-2 border-t border-porcelana py-2 text-xs first:border-t-0">
-                <span className="min-w-0 break-words text-tinta">{t.procedure}</span>
+                <span className="min-w-0 break-words text-tinta">
+                  {t.procedure}
+                  {dentes && <span className="text-tinta-4"> · {dentes}</span>}
+                </span>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${feito ? 'bg-petroleo-50 text-petroleo-medio' : 'bg-gengiva-50 text-gengiva-escuro'}`}>
                   {feito ? (t.executado_em ? `Feito · ${dataCompleta(t.executado_em)}` : 'Feito') : t.status === 'in_progress' ? 'Em andamento' : 'Falta'}
                 </span>
               </li>
-            ))}
+              )
+            })}
           </ul>
         )}
       </section>
