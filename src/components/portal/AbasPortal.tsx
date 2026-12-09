@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 const ABAS = [
   { rota: '', rotulo: 'Início', icone: '🏠' },
   { rota: '/consultas', rotulo: 'Consultas', icone: '📅' },
-  { rota: '/tratamento', rotulo: 'Tratamento', icone: '🦷' },
+  { rota: '/tratamento', rotulo: 'Meu sorriso', icone: '🦷' },
   { rota: '/pagar', rotulo: 'Pagar', icone: '💳' },
   { rota: '/docs', rotulo: 'Cuidados', icone: '📄' },
 ]
