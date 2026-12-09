@@ -91,15 +91,6 @@ export async function obterIa(clinicId: string, deps: AiDeps, uso: UsoIa, now: D
   return { ok: true, client: deps.makeClient(deps.platformKey), model: TEXT_MODELS.economico, fonte: 'plataforma' }
 }
 
-/** provisório: removido na Tarefa 6 */
-export async function getAiForClinic(
-  clinicId: string,
-  deps: AiDeps,
-): Promise<{ client: AiClient; model: string } | null> {
-  const r = await obterIa(clinicId, deps, 'consultorio')
-  return r.ok ? { client: r.client, model: r.model } : null
-}
-
 export async function getAiView(clinicId: string, deps: AiDeps, now: Date) {
   const [stored, rows] = await Promise.all([deps.getStored(clinicId), deps.listUsage(clinicId, monthStartIso(now))])
   const chavePropria = !!stored?.api_key

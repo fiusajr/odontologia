@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { normalizeAgentConfig } from '@/lib/agente/config'
-import { runAgent, simulateAgent, type AgentDeps, type AgentConversation } from '@/lib/agente/agente'
+import { runAgent, simulateAgent, TEXTO_IA_PAUSADA, type AgentDeps, type AgentConversation } from '@/lib/agente/agente'
 import { AiError } from '@/lib/ia/erros'
 import { REASON_FLOOD, REASON_OPT_OUT } from '@/lib/agente/conversa'
 import { MODULOS } from '@/lib/acesso/modulos'
@@ -37,7 +37,8 @@ function make(over: Partial<AgentDeps> = {}, out: Out | Error = reply) {
     nextAppointments: vi.fn(async () => []),
     history: vi.fn(async () => [{ role: 'paciente' as const, body: 'oi' }]),
     agentRepliesSince: vi.fn(async () => 0),
-    getAi: vi.fn(async () => ({ client: { organize } as never, model: 'gpt-x' })),
+    getAi: vi.fn(async () => ({ ok: true as const, client: { organize } as never, model: 'gpt-x', fonte: 'plataforma' as const })),
+    reservarAvisoPausa: vi.fn(async () => true),
     setHandler: vi.fn(async () => {}),
     setContactName: vi.fn(async () => {}),
     markUnread: vi.fn(async () => {}),
@@ -168,18 +169,39 @@ describe('runAgent', () => {
     expect(deps.setHandler).toHaveBeenCalledWith('c1', 'human', REASON_FLOOD)
     expect(deps.sendAgentMessage).not.toHaveBeenCalled()
   })
-  it('no_key marca como não lida', async () => {
-    const { deps } = make({ getAi: vi.fn(async () => null) })
+  it('sem_ia marca como não lida e não avisa o paciente', async () => {
+    const { deps } = make({ getAi: vi.fn(async () => ({ ok: false as const, motivo: 'sem_ia' as const })) })
     expect(await run(deps)).toBe('no_key')
     expect(deps.markUnread).toHaveBeenCalledWith('c1')
+    expect(deps.reservarAvisoPausa).not.toHaveBeenCalled()
+    expect(deps.sendAgentMessage).not.toHaveBeenCalled()
+  })
+  const esgotada = () => vi.fn(async () => ({ ok: false as const, motivo: 'franquia_esgotada' as const }))
+  it('franquia esgotada avisa o paciente uma vez e fica pausado', async () => {
+    const { deps } = make({ getAi: esgotada(), reservarAvisoPausa: vi.fn(async () => true) })
+    expect(await run(deps)).toBe('paused')
+    expect(deps.markUnread).toHaveBeenCalledWith('c1')
+    expect(deps.sendAgentMessage).toHaveBeenCalledWith(conv, TEXTO_IA_PAUSADA)
+  })
+  it('franquia esgotada com aviso já dado no mês não envia de novo', async () => {
+    const { deps } = make({ getAi: esgotada(), reservarAvisoPausa: vi.fn(async () => false) })
+    expect(await run(deps)).toBe('paused')
+    expect(deps.markUnread).toHaveBeenCalledWith('c1')
+    expect(deps.sendAgentMessage).not.toHaveBeenCalled()
+  })
+  it('reserva o aviso com o mês de São Paulo', async () => {
+    const { deps } = make({ getAi: esgotada() })
+    await runAgent(deps, 'c1', 'm1', () => new Date('2026-12-01T02:00:00Z'))
+    expect(deps.reservarAvisoPausa).toHaveBeenCalledWith('c1', '2026-11')
   })
   it('responder envia e registra uso agente com os tokens', async () => {
     const { deps, organize } = make()
     expect(await run(deps)).toBe('replied')
     expect(deps.sendAgentMessage).toHaveBeenCalledWith(conv, 'Olá!', undefined)
     expect(deps.recordUsage).toHaveBeenCalledWith('k1', {
-      kind: 'agente', model: 'gpt-x', audio_seconds: null, input_tokens: 100, output_tokens: 20, ok: true,
+      kind: 'agente', model: 'gpt-x', audio_seconds: null, input_tokens: 100, output_tokens: 20, ok: true, fonte: 'plataforma',
     })
+    expect(deps.recordUsage).toHaveBeenCalledWith('k1', expect.objectContaining({ kind: 'agente', fonte: 'plataforma' }))
     expect(organize).toHaveBeenCalledOnce()
   })
   it('guardar_nome grava nome e envia', async () => {
@@ -369,8 +391,12 @@ describe('simulateAgent', () => {
     expect(deps.setHandler).not.toHaveBeenCalled()
   })
   it('no_key sem IA', async () => {
-    const r = await simulateAgent({ loadClinic: async () => clinic, getAi: async () => null, recordUsage: async () => {}, agenda: make().deps.agenda }, 'k1', 'oi', NOW)
+    const r = await simulateAgent({ loadClinic: async () => clinic, getAi: async () => ({ ok: false as const, motivo: 'sem_ia' as const }), recordUsage: async () => {}, agenda: make().deps.agenda }, 'k1', 'oi', NOW)
     expect(r).toBe('no_key')
+  })
+  it('sem_franquia quando a franquia acabou', async () => {
+    const r = await simulateAgent({ loadClinic: async () => clinic, getAi: async () => ({ ok: false as const, motivo: 'franquia_esgotada' as const }), recordUsage: async () => {}, agenda: make().deps.agenda }, 'k1', 'oi', NOW)
+    expect(r).toBe('sem_franquia')
   })
   it('saída inválida lança AiError bad_output', async () => {
     const { deps } = make({}, { acao: 'responder', resposta: '', nome: null, motivo: null })

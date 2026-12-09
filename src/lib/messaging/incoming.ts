@@ -21,7 +21,7 @@ import {
   truncateIncoming,
 } from '@/lib/agente/conversa'
 import { upsertConversation } from '@/lib/agente/repo'
-import { getAiForClinic } from '@/lib/ia/conexao'
+import { obterIa } from '@/lib/ia/conexao'
 import { TRANSCRIBE_MODEL, WA_AI_OPTIONS } from '@/lib/ia/modelos'
 import { createAiDeps, recordUsage } from '@/lib/ia/repo'
 import type { Modulo } from '@/lib/acesso/modulos'
@@ -488,9 +488,9 @@ export function createSupabaseIncomingDeps(admin: SupabaseClient = createAdminCl
     },
 
     async transcribeAudio(clinicId, instance, token, media, seconds) {
-      const ai = await getAiForClinic(clinicId, createAiDeps(admin, WA_AI_OPTIONS))
-      if (!ai) return { ok: false, reason: 'no_key' }
-      const uso = { kind: 'transcricao_whatsapp' as const, model: TRANSCRIBE_MODEL, audio_seconds: seconds, input_tokens: null, output_tokens: null }
+      const ai = await obterIa(clinicId, createAiDeps(admin, WA_AI_OPTIONS), 'whatsapp')
+      if (!ai.ok) return { ok: false, reason: 'no_key' }
+      const uso = { kind: 'transcricao_whatsapp' as const, model: TRANSCRIBE_MODEL, audio_seconds: seconds, input_tokens: null, output_tokens: null, fonte: ai.fonte }
       // Falha ao registrar o uso não pode descartar a transcrição nem derrubar o webhook.
       const record = async (ok: boolean) => {
         try {

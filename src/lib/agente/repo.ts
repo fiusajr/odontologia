@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getAiForClinic } from '@/lib/ia/conexao'
+import { obterIa } from '@/lib/ia/conexao'
 import { WA_AI_OPTIONS } from '@/lib/ia/modelos'
 import { createAiDeps, recordUsage } from '@/lib/ia/repo'
 import { normalizeMessagingConfig } from '@/lib/messaging/config'
@@ -125,7 +125,18 @@ export function createAgentDeps(admin: SupabaseClient): AgentDeps {
       return count ?? 0
     },
 
-    getAi: (clinicId) => getAiForClinic(clinicId, aiDeps),
+    getAi: (clinicId) => obterIa(clinicId, aiDeps, 'whatsapp'),
+
+    async reservarAvisoPausa(conversationId, mes) {
+      const { data, error } = await admin
+        .from('conversations')
+        .update({ ai_paused_notice_month: mes })
+        .eq('id', conversationId)
+        .or(`ai_paused_notice_month.is.null,ai_paused_notice_month.neq.${mes}`)
+        .select('id')
+      check(error)
+      return (data?.length ?? 0) > 0
+    },
 
     async setHandler(conversationId, handler, reason) {
       const { error } = await admin

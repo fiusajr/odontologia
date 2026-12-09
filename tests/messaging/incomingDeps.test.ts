@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fakeAdmin } from '../fakeSupabase'
 
 const mocks = vi.hoisted(() => ({
-  getAiForClinic: vi.fn(),
+  obterIa: vi.fn(),
   getAudio: vi.fn(),
   recordUsage: vi.fn(),
   createAiDeps: vi.fn(() => ({})),
 }))
-vi.mock('@/lib/ia/conexao', () => ({ getAiForClinic: mocks.getAiForClinic }))
+vi.mock('@/lib/ia/conexao', () => ({ obterIa: mocks.obterIa }))
 vi.mock('@/lib/ia/repo', () => ({ createAiDeps: mocks.createAiDeps, recordUsage: mocks.recordUsage }))
 vi.mock('@/lib/whatsapp', () => ({ getProvider: () => ({ getAudio: mocks.getAudio }) }))
 
@@ -78,22 +78,37 @@ describe('transcribeAudio', () => {
   })
 
   it('usa timeout de 20 s e sem novas tentativas', async () => {
-    mocks.getAiForClinic.mockResolvedValue({ client: { transcribe: async () => 'texto' }, model: 'm' })
+    mocks.obterIa.mockResolvedValue({ ok: true, fonte: 'plataforma', client: { transcribe: async () => 'texto' }, model: 'm' })
     mocks.recordUsage.mockResolvedValue(undefined)
     const { admin } = fakeAdmin()
     await createSupabaseIncomingDeps(admin).transcribeAudio('k1', 'inst', 't', MEDIA, 10)
     expect(mocks.createAiDeps).toHaveBeenCalledWith(admin, { timeoutMs: 20_000, maxRetries: 0 })
   })
 
+  it('registra o uso com a fonte da IA e usa o uso whatsapp', async () => {
+    mocks.obterIa.mockResolvedValue({ ok: true, fonte: 'plataforma', client: { transcribe: async () => 'texto' }, model: 'm' })
+    mocks.recordUsage.mockResolvedValue(undefined)
+    const { admin } = fakeAdmin()
+    await createSupabaseIncomingDeps(admin).transcribeAudio('k1', 'inst', 't', MEDIA, 10)
+    expect(mocks.obterIa).toHaveBeenCalledWith('k1', {}, 'whatsapp')
+    expect(mocks.recordUsage).toHaveBeenCalledWith(admin, 'k1', null, expect.objectContaining({ ok: true, fonte: 'plataforma' }))
+  })
+
+  it('IA indisponível (franquia esgotada) devolve no_key', async () => {
+    mocks.obterIa.mockResolvedValue({ ok: false, motivo: 'franquia_esgotada' })
+    const { admin } = fakeAdmin()
+    expect(await createSupabaseIncomingDeps(admin).transcribeAudio('k1', 'inst', 't', MEDIA, 10)).toEqual({ ok: false, reason: 'no_key' })
+  })
+
   it('falha ao registrar o uso não descarta a transcrição', async () => {
-    mocks.getAiForClinic.mockResolvedValue({ client: { transcribe: async () => 'texto' }, model: 'm' })
+    mocks.obterIa.mockResolvedValue({ ok: true, fonte: 'plataforma', client: { transcribe: async () => 'texto' }, model: 'm' })
     mocks.recordUsage.mockRejectedValue(new Error('db'))
     const { admin } = fakeAdmin()
     expect(await createSupabaseIncomingDeps(admin).transcribeAudio('k1', 'inst', 't', MEDIA, 10)).toEqual({ ok: true, text: 'texto' })
   })
 
   it('falha ao registrar o uso depois de erro na transcrição não lança', async () => {
-    mocks.getAiForClinic.mockResolvedValue({ client: { transcribe: async () => { throw new Error('x') } }, model: 'm' })
+    mocks.obterIa.mockResolvedValue({ ok: true, fonte: 'plataforma', client: { transcribe: async () => { throw new Error('x') } }, model: 'm' })
     mocks.recordUsage.mockRejectedValue(new Error('db'))
     const { admin } = fakeAdmin()
     expect(await createSupabaseIncomingDeps(admin).transcribeAudio('k1', 'inst', 't', MEDIA, 10)).toEqual({ ok: false, reason: 'failed' })

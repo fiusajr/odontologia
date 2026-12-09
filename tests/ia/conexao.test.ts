@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { saveAiConnection, getAiForClinic, obterIa, getAiView, setVozComando, type AiDeps } from '@/lib/ia/conexao'
+import { saveAiConnection, obterIa, getAiView, setVozComando, type AiDeps } from '@/lib/ia/conexao'
 import { PRICES_USD, TEXT_MODELS } from '@/lib/ia/modelos'
 import { AiError } from '@/lib/ia/erros'
 import type { AiClient } from '@/lib/ia/openai'
@@ -70,19 +70,6 @@ describe('saveAiConnection', () => {
     const r = await saveAiConnection('c1', { apiKey: SECRET, modelTier: 'turbo' }, deps)
     expect(r).toEqual({ ok: false, status: 422, error: 'Modelo inválido' })
     expect(deps.save).not.toHaveBeenCalled()
-  })
-})
-
-describe('getAiForClinic', () => {
-  it('sem chave e sem plataforma devolve null', async () => {
-    const { deps } = makeDeps({ platformKey: null })
-    expect(await getAiForClinic('c1', deps)).toBeNull()
-  })
-  it('usa TEXT_MODELS[model_tier]', async () => {
-    const { deps, client } = makeDeps({}, { api_key: SECRET, api_key_last4: 'abcd', model_tier: 'caprichado', voice_commands: false })
-    const r = await getAiForClinic('c1', deps)
-    expect(r).toEqual({ client, model: 'gpt-6.1-terra' })
-    expect(deps.makeClient).toHaveBeenCalledWith(SECRET)
   })
 })
 
