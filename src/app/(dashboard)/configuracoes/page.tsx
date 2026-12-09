@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useClinicStore } from '@/store/clinicStore'
 import { rotaPermitida } from '@/lib/acesso/tela'
-import { Building2, Users, UserCog, ShieldCheck, CreditCard, MessageSquare, Shield, FileText, Wallet, Sparkles, Bot, FlaskConical, Receipt, Tag, Smartphone, ChevronRight } from 'lucide-react'
+import { Building2, Users, UserCog, ShieldCheck, CreditCard, MessageSquare, Shield, FileText, Wallet, Sparkles, Bot, FlaskConical, Receipt, Tag, Smartphone, ListChecks, ChevronRight } from 'lucide-react'
 
 const configCards = [
   {
@@ -75,6 +75,13 @@ const configCards = [
     description: 'Cadastre e gerencie os convênios atendidos.',
     icon: Shield,
     color: '#06B6D4',
+  },
+  {
+    id: 'tabela-particular',
+    title: 'Tabela particular',
+    description: 'Procedimentos e valores cobrados dos pacientes particulares.',
+    icon: ListChecks,
+    color: '#173B47',
   },
   {
     id: 'anamnese',
