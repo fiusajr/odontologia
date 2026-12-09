@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
-import { getAiForClinic } from '@/lib/ia/conexao'
-import { NO_KEY_ERROR } from '@/lib/ia/erros'
+import { obterIa } from '@/lib/ia/conexao'
+import { respostaSemIa } from '@/lib/ia/erros'
 import { EVOLUCAO_SYSTEM, EvolucaoOutputSchema, montarTexto } from '@/lib/ia/evolucao/esquema'
 import { buildFicha } from '@/lib/ia/evolucao/ficha'
 import { loadFichaInput } from '@/lib/ia/evolucao/repo'
@@ -23,14 +23,14 @@ export async function POST(req: NextRequest) {
     const p = parseOrganizar(body)
     if (!p.ok) return { status: p.status, body: { error: p.error } }
 
-    const ai = await getAiForClinic(clinicId, createAiDeps(admin))
-    if (!ai) return { status: NO_KEY_ERROR.status, body: { error: NO_KEY_ERROR.error } }
+    const ai = await obterIa(clinicId, createAiDeps(admin), 'consultorio')
+    if (!ai.ok) return respostaSemIa(ai.motivo)
 
     const input = await loadFichaInput(admin, clinicId, p.patientId)
     if (!input) return { status: 404, body: { error: 'Paciente não encontrado' } }
     const ficha = buildFicha(input, todayYmd(new Date(), 'America/Sao_Paulo'))
 
-    const uso = { kind: 'evolucao' as const, model: ai.model, audio_seconds: null }
+    const uso = { kind: 'evolucao' as const, model: ai.model, fonte: ai.fonte, audio_seconds: null }
     let r
     try {
       r = await ai.client.organize({

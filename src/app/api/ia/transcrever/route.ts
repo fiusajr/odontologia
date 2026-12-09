@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { checkAudio } from '@/lib/ia/audio'
-import { getAiForClinic } from '@/lib/ia/conexao'
-import { NO_KEY_ERROR } from '@/lib/ia/erros'
+import { obterIa } from '@/lib/ia/conexao'
+import { respostaSemIa } from '@/lib/ia/erros'
 import { TRANSCRIBE_MODEL } from '@/lib/ia/modelos'
 import { PROMPT_TRANSCRICAO_ODONTO } from '@/lib/ia/termosOdonto'
 import { createAiDeps, recordUsage } from '@/lib/ia/repo'
@@ -25,10 +25,10 @@ export async function POST(req: NextRequest) {
       return { status: c.status, body: { error: c.error } }
     }
 
-    const ai = await getAiForClinic(clinicId, createAiDeps(admin))
-    if (!ai) return { status: NO_KEY_ERROR.status, body: { error: NO_KEY_ERROR.error } }
+    const ai = await obterIa(clinicId, createAiDeps(admin), 'consultorio')
+    if (!ai.ok) return respostaSemIa(ai.motivo)
 
-    const uso = { kind: 'transcricao' as const, model: TRANSCRIBE_MODEL, audio_seconds: check.seconds, input_tokens: null, output_tokens: null }
+    const uso = { kind: 'transcricao' as const, model: TRANSCRIBE_MODEL, fonte: ai.fonte, audio_seconds: check.seconds, input_tokens: null, output_tokens: null }
     const renamed = new File([file], `audio.${check.ext}`, { type: file.type })
     try {
       const texto = await ai.client.transcribe(renamed, { prompt: PROMPT_TRANSCRICAO_ODONTO })

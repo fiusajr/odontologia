@@ -2,8 +2,8 @@ import type { NextRequest } from 'next/server'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { COMANDO_SYSTEM, ComandoIaSchema, parseComandoBody, resolverComando } from '@/lib/ia/comando/esquema'
-import { getAiForClinic } from '@/lib/ia/conexao'
-import { NO_KEY_ERROR } from '@/lib/ia/erros'
+import { obterIa } from '@/lib/ia/conexao'
+import { respostaSemIa } from '@/lib/ia/erros'
 import { createAiDeps, recordUsage } from '@/lib/ia/repo'
 import { withClinic } from '@/lib/ia/rotas'
 import { normalizeMessagingConfig } from '@/lib/messaging/config'
@@ -24,11 +24,10 @@ export async function POST(req: NextRequest) {
 
     const deps = createAiDeps(admin)
     const stored = await deps.getStored(clinicId)
-    if (!stored) return { status: NO_KEY_ERROR.status, body: { error: NO_KEY_ERROR.error } }
-    // Clínica desligou o Ok Dental: recusa antes de chamar a IA.
-    if (stored.voice_commands !== true) return { status: 403, body: { error: 'Comando de voz desativado na clínica' } }
-    const ai = await getAiForClinic(clinicId, deps)
-    if (!ai) return { status: NO_KEY_ERROR.status, body: { error: NO_KEY_ERROR.error } }
+    // Clínica desligou o Ok Dental (ou nunca configurou): recusa antes de chamar a IA.
+    if (stored?.voice_commands !== true) return { status: 403, body: { error: 'Comando de voz desativado na clínica' } }
+    const ai = await obterIa(clinicId, deps, 'consultorio')
+    if (!ai.ok) return respostaSemIa(ai.motivo)
 
     const { data: clinica, error } = await admin
       .from('clinics')
@@ -41,7 +40,7 @@ export async function POST(req: NextRequest) {
     const [y, m, d] = hoje.split('-').map(Number)
     const diaSemana = format(new Date(y, m - 1, d, 12), 'EEEE', { locale: ptBR })
 
-    const uso = { kind: 'comando' as const, model: ai.model, audio_seconds: null }
+    const uso = { kind: 'comando' as const, model: ai.model, fonte: ai.fonte, audio_seconds: null }
     let r
     try {
       r = await ai.client.organize({

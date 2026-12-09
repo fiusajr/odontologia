@@ -1,8 +1,8 @@
 import type { NextRequest } from 'next/server'
 import { AnamneseOutputSchema, ANAMNESE_SYSTEM, perguntasTexto, type Pergunta } from '@/lib/ia/anamnese/esquema'
 import { parsePreencher, validarRespostas } from '@/lib/ia/anamnese/respostas'
-import { getAiForClinic } from '@/lib/ia/conexao'
-import { NO_KEY_ERROR } from '@/lib/ia/erros'
+import { obterIa } from '@/lib/ia/conexao'
+import { respostaSemIa } from '@/lib/ia/erros'
 import { createAiDeps, recordUsage } from '@/lib/ia/repo'
 import { withClinic } from '@/lib/ia/rotas'
 
@@ -19,8 +19,8 @@ export async function POST(req: NextRequest) {
     const p = parsePreencher(body)
     if (!p.ok) return { status: p.status, body: { error: p.error } }
 
-    const ai = await getAiForClinic(clinicId, createAiDeps(admin))
-    if (!ai) return { status: NO_KEY_ERROR.status, body: { error: NO_KEY_ERROR.error } }
+    const ai = await obterIa(clinicId, createAiDeps(admin), 'consultorio')
+    if (!ai.ok) return respostaSemIa(ai.motivo)
 
     const { data: modelo, error } = await admin
       .from('anamnesis_templates')
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     if (!modelo) return { status: 404, body: { error: 'Modelo de anamnese não encontrado' } }
     const perguntas: Pergunta[] = Array.isArray(modelo.questions) ? modelo.questions : []
 
-    const uso = { kind: 'anamnese' as const, model: ai.model, audio_seconds: null }
+    const uso = { kind: 'anamnese' as const, model: ai.model, fonte: ai.fonte, audio_seconds: null }
     let r
     try {
       r = await ai.client.organize({
