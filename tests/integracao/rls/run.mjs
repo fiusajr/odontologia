@@ -2109,9 +2109,15 @@ async function verificarPrimeirosPassos(db, pre, extras) {
   const s0 = await passos(dono2)
   confere('plano sem mensagens: whatsapp = null', s0 && s0.whatsapp === null, s0)
   await completar(cl2, false)
-  const rec2 = await convidar(db, `${pre}-semmsg-eq@exemplo.test`)
-  await db.query(`INSERT INTO clinic_users (clinic_id, user_id, role_id, name, active) SELECT $1, $2, id, 'Eq', true FROM clinic_roles WHERE clinic_id = $1 AND name = 'Recepcionista'`, [cl2, rec2])
-  confere('plano sem mensagens: com os outros 4 feitos, conclui', (await passos(dono2)) === null && (await concluida(cl2)) === true)
+  confere('plano sem mensagens: com os 4 feitos e um só usuário, conclui', (await passos(dono2)) === null && (await concluida(cl2)) === true)
+
+  // WhatsApp obrigatório com mensagens no plano; equipe é opcional
+  const { uid: dono5, clinic: cl5 } = await cadastrar(db, `${pre}-whats@exemplo.test`, { clinica: 'Clínica whats', plano: planoCom })
+  await completar(cl5, false)
+  const w0 = await passos(dono5)
+  confere('mensagens no plano, WhatsApp desconectado, 1 usuário: cartão continua', w0 !== null && (await concluida(cl5)) === false, w0)
+  await db.query(`INSERT INTO whatsapp_connections (clinic_id, instance, token, status) VALUES ($1, $2, 't', 'connected')`, [cl5, `inst-${cl5}`])
+  confere('WhatsApp conectado, sem equipe: conclui', (await passos(dono5)) === null && (await concluida(cl5)) === true)
 
   // horário vazio não conta
   const { uid: dono3, clinic: cl3 } = await cadastrar(db, `${pre}-vazio@exemplo.test`, { clinica: 'Clínica horário vazio', plano: planoSem })

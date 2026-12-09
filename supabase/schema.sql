@@ -7517,7 +7517,8 @@ ALTER TABLE clinics ADD COLUMN IF NOT EXISTS onboarding_completed_at TIMESTAMPTZ
 
 -- Situação de cada passo para o Dono ativo. NULL: quem chama não é Dono, ou o cartão já foi
 -- dispensado ou concluído. whatsapp NULL: o plano não tem mensagens (não conta).
--- Quando os 5 obrigatórios estão feitos, grava onboarding_completed_at e devolve NULL.
+-- Quando os obrigatórios estão feitos (clínica, tabela, horário, paciente e, se o plano tem
+-- mensagens, WhatsApp; equipe é opcional), grava onboarding_completed_at e devolve NULL.
 CREATE OR REPLACE FUNCTION public.primeiros_passos()
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -7555,7 +7556,7 @@ BEGIN
   FROM clinics c WHERE c.id = v_clinic;
 
   v_ok := (r->'clinica')::boolean AND (r->'tabela')::boolean AND (r->'horario')::boolean
-          AND (r->'paciente')::boolean AND (r->'equipe')::boolean;
+          AND (r->'paciente')::boolean AND COALESCE((r->'whatsapp')::boolean, true);
   IF v_ok THEN
     UPDATE clinics SET onboarding_completed_at = now() WHERE id = v_clinic;
     RETURN NULL;
