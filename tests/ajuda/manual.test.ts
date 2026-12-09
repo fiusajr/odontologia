@@ -53,8 +53,8 @@ describe('consistência do manual', () => {
   const slugs = INDICE.map(c => c.slug)
   const arquivos = fs.readdirSync(DIR_MD).filter(f => f.endsWith('.md'))
 
-  it('tem 23 capítulos com slugs únicos e válidos', () => {
-    expect(INDICE).toHaveLength(23)
+  it('tem 24 capítulos com slugs únicos e válidos', () => {
+    expect(INDICE).toHaveLength(24)
     expect(new Set(slugs).size).toBe(slugs.length)
     for (const s of slugs) expect(s).toMatch(/^[a-z0-9-]+$/)
   })
