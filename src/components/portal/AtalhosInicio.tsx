@@ -17,7 +17,7 @@ export default function AtalhosInicio({ token, view }: { token: string; view: In
   return (
     <div className="grid grid-cols-2 gap-2">
       {view.podeMarcar && <Atalho href={`${base}/marcar`} icone="📅" titulo="Marcar consulta" detalhe="escolha dia e horário" />}
-      <Atalho href={`${base}/tratamento`} icone="🦷" titulo="Meu tratamento" detalhe={total > 0 ? `${feitos} de ${total} feitos` : 'nada registrado'} />
+      <Atalho href={`${base}/tratamento`} icone="🦷" titulo="Meu sorriso" detalhe={total > 0 ? `${feitos} de ${total} feitos` : 'nada registrado'} />
       <Atalho
         href={`${base}/pagar`}
         icone="💳"
