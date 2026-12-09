@@ -15,7 +15,7 @@ Eles vêm **só com o nome, sem valor**. Os preços são da sua clínica: você 
 3. Digite o valor no campo do procedimento.
 4. Saia do campo ou aperte **Enter**: o valor é salvo na hora.
 
-Se apagar o valor e sair do campo, o procedimento volta a ficar como **valor não definido**. Se digitar algo que não é número, a tela avisa "Valor inválido. Digite só números, por exemplo 150,00 (máximo 99.999.999,99).". Valores com ponto de milhar, como 1.500,00, são aceitos.
+Se apagar o valor e sair do campo, o procedimento volta a ficar como **valor não definido**. Se digitar algo que não é número, a tela avisa "Valor inválido. Digite só números, por exemplo 150,00 (máximo 99.999.999,99).". Valores com ponto de milhar são aceitos, com ou sem centavos: 1.500,00 e 1.500 valem mil e quinhentos reais.
 
 Para mudar o nome, clique em **Renomear**, escreva o novo nome e clique em **Salvar**.
 

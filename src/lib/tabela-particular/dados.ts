@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { padraoSemAcento } from '@/lib/busca/texto'
 import type { ProcedimentoParticular } from './tipos'
 
 const COLUNAS = 'id, clinic_id, name, category, value, active'
@@ -24,7 +25,7 @@ export async function buscarProcedimentosParticulares(
     .select(COLUNAS)
     .eq('clinic_id', clinicId)
     .eq('active', true)
-    .ilike('name', `%${limpo}%`)
+    .filter('name', 'imatch', padraoSemAcento(limpo))
     .order('name')
     .limit(20)
   if (error) throw error
