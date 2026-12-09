@@ -8,7 +8,7 @@ export type AiFonte = 'propria' | 'plataforma'
 export type Marco = 80 | 100 | 110
 export type ConsumoModelo = { model: string; audio_seconds: number; input_tokens: number; output_tokens: number }
 
-/** Custo médio provisório de uma evolução, em US$ (do spec). */
+/** Custo mÃ©dio provisÃ³rio de uma evoluÃ§Ã£o, em US$ (do spec). */
 export const CUSTO_EVOLUCAO_USD = 0.008
 
 const COTACAO_PADRAO = 6
@@ -26,7 +26,7 @@ export function custoCentavos(linhas: ConsumoModelo[], cotacao: number): number 
     const p = PRICES_USD.text[l.model]
     if (p) usd += (l.input_tokens * p.input + l.output_tokens * p.output) / 1_000_000
   }
-  // arredonda o ru�do de ponto flutuante antes do teto, para nunca somar um centavo a mais
+  // arredonda o ruído de ponto flutuante antes do teto, para nunca somar um centavo a mais
   return Math.ceil(Math.round(usd * cotacao * 100 * 1e6) / 1e6)
 }
 
@@ -50,7 +50,7 @@ export function evolucoesRestantes(usadoCentavos: number, franquiaCentavos: numb
   return Math.floor(restante / (CUSTO_EVOLUCAO_USD * cotacao * 100))
 }
 
-/** 'YYYY-MM' do mês civil em America/Sao_Paulo. */
+/** 'YYYY-MM' do mÃªs civil em America/Sao_Paulo. */
 export function mesDe(now: Date): string {
   return todayYmd(now, TZ).slice(0, 7)
 }
