@@ -14,6 +14,7 @@ import { usePode } from '@/lib/acesso/tela'
 import { MiniCalendario } from '@/components/agenda/MiniCalendario'
 import { LegendaSituacao } from '@/components/agenda/LegendaSituacao'
 import { CalendarioAgenda } from '@/components/agenda/CalendarioAgenda'
+import { PrimeirosPassos } from '@/components/agenda/PrimeirosPassos'
 import { FiltroEtiqueta } from '@/components/agenda/FiltroEtiqueta'
 import { ListaEtiqueta } from '@/components/agenda/ListaEtiqueta'
 import { useAbrirNaAgenda, useFiltroEtiqueta } from '@/components/agenda/useFiltroEtiqueta'
@@ -157,7 +158,7 @@ function AgendaConteudo() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
-  const { clinicId, loading: clinicLoading } = useClinicStore()
+  const { clinicId, isOwner, loading: clinicLoading } = useClinicStore()
   const editarAgenda = usePode('agenda', 'write')
   const escreverProntuario = usePode('prontuario', 'write')
   const verFinanceiro = usePode('financeiro', 'read')
@@ -719,6 +720,7 @@ function AgendaConteudo() {
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         {/* Cabeçalho */}
         <div className="px-3 md:px-6 pt-3 md:pt-5 pb-3 space-y-3">
+          {isOwner && <PrimeirosPassos />}
           <div className="flex items-center gap-2 md:gap-3">
             <div className="min-w-0 flex-1">
               <h1 className="text-[22px] md:text-[26px] font-semibold text-tinta leading-tight truncate">

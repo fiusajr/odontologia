@@ -1,6 +1,6 @@
 ## Para que serve
 
-Os modelos de anamnese são os questionários de saúde preenchidos na ficha do paciente. A clínica já começa com o modelo **Anamnese Geral**, que pode ser usado como está, ajustado ou complementado com outros modelos (ex.: infantil).
+Os modelos de anamnese são os questionários de saúde preenchidos na ficha do paciente. Toda clínica nova já começa com 4 modelos prontos: **Anamnese Geral** (o padrão), **Anamnese Infantil**, **Anamnese Ortodôntica** e **Anamnese Cirurgia/Implante**. Eles podem ser usados como estão ou ajustados. As clínicas que já existiam receberam os 3 modelos novos, e a Anamnese Geral continua como estava.
 
 ## Criar ou editar um modelo
 

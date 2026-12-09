@@ -13,6 +13,9 @@ import { SecaoGuias } from '@/components/paciente/SecaoGuias'
 import { seloDoTratamento, SELO_COLORS } from '@/lib/convenios/selo'
 import { dataValida } from '@/lib/convenios/cadastro'
 import { camposDaTroca, dataExecucaoValida, passoDaTroca } from '@/lib/tratamentos/trocaSituacao'
+import { ProcedimentoParticularPicker } from '@/components/tabela-particular/ProcedimentoParticularPicker'
+import { valorFaltandoDaTabela, MSG_VALOR_TABELA } from '@/lib/tabela-particular/regras'
+import type { ProcedimentoParticular } from '@/lib/tabela-particular/tipos'
 import { MenuSituacaoTratamento } from '@/components/paciente/MenuSituacaoTratamento'
 import { AvisoCuidados } from '@/components/cuidados/AvisoCuidados'
 import { mostrarAvisoEnviados } from '@/components/cuidados/AvisoEnviados'
@@ -558,6 +561,7 @@ function ModalNovoTratamento({
   const [date, setDate]         = useState(() => todayYmd(new Date(), 'America/Sao_Paulo'))
   const [procedure, setProcedure] = useState('')
   const [procedureId, setProcedureId] = useState<string | null>(null)
+  const [escolhidoParticular, setEscolhidoParticular] = useState<ProcedimentoParticular | null>(null)
   const [value, setValue]       = useState('')
   const [status, setStatus]     = useState<TreatmentStatus>('planned')
   const [notes, setNotes]       = useState('')
@@ -590,6 +594,7 @@ function ModalNovoTratamento({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!procedure.trim()) { setError('Informe o procedimento.'); return }
+    if (valorFaltandoDaTabela(escolhidoParticular, value)) { setError(MSG_VALOR_TABELA); return }
     setError('')
     setLoading(true)
 
@@ -669,7 +674,7 @@ function ModalNovoTratamento({
               <label className="block text-sm font-medium text-tinta mb-1">Convênio</label>
               <select
                 value={insurancePlanId}
-                onChange={e => { setInsurancePlanId(e.target.value); setProcedureId(null) }}
+                onChange={e => { setInsurancePlanId(e.target.value); setProcedureId(null); setEscolhidoParticular(null) }}
                 className="w-full h-10 px-3 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo bg-white"
               >
                 <option value="">Particular</option>
@@ -694,6 +699,9 @@ function ModalNovoTratamento({
                 placeholder="0,00"
                 className="w-full h-10 px-3 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo"
               />
+              {escolhidoParticular?.value === null && !insurancePlanId && (
+                <p className="text-xs text-tinta-3 mt-1">valor não definido na tabela</p>
+              )}
             </div>
             <div>
               <label className="block text-sm font-medium text-tinta mb-1">Status</label>
@@ -720,10 +728,11 @@ function ModalNovoTratamento({
                 placeholder="Busque por código ou nome na tabela da operadora"
               />
             ) : (
-              <input
-                type="text" value={procedure} onChange={e => setProcedure(e.target.value)} required
+              <ProcedimentoParticularPicker
+                clinicId={clinicId} text={procedure} required
+                onText={t => { setProcedure(t); setEscolhidoParticular(null) }}
+                onPick={p => { setProcedure(p.name); setEscolhidoParticular(p); setValue(p.value === null ? '' : String(p.value)) }}
                 placeholder="Ex: Canal, Restauração, Extração, Implante..."
-                className="w-full h-10 px-3 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo"
               />
             )}
           </div>
@@ -902,6 +911,7 @@ function ModalEditarTratamento({
 
   const [procedure, setProcedure]     = useState(treatment.procedure)
   const [procedureId, setProcedureId] = useState<string | null>(treatment.insurance_procedure_id ?? null)
+  const [escolhidoParticular, setEscolhidoParticular] = useState<ProcedimentoParticular | null>(null)
   const [status, setStatus]           = useState<TreatmentStatus>(treatment.status)
   const [date, setDate]               = useState(treatment.date)
   const [hoje]                        = useState(() => todayYmd(new Date(), 'America/Sao_Paulo'))
@@ -968,6 +978,7 @@ function ModalEditarTratamento({
       setError('Data de execução inválida (não pode ser no futuro).')
       return
     }
+    if (valorFaltandoDaTabela(escolhidoParticular, value)) { setError(MSG_VALOR_TABELA); return }
     setError('')
     setLoading(true)
     const supabase = createClient()
@@ -1072,10 +1083,11 @@ function ModalEditarTratamento({
                 placeholder="Busque por código ou nome na tabela da operadora"
               />
             ) : (
-              <input
-                type="text" value={procedure} onChange={e => setProcedure(e.target.value)}
+              <ProcedimentoParticularPicker
+                clinicId={treatment.clinic_id} text={procedure}
+                onText={t => { setProcedure(t); setEscolhidoParticular(null) }}
+                onPick={p => { setProcedure(p.name); setEscolhidoParticular(p); setValue(p.value === null ? '' : String(p.value)) }}
                 placeholder="Ex: Canal, Restauração, Extração..."
-                className="w-full h-10 px-3 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo"
               />
             )}
           </div>
@@ -1092,6 +1104,9 @@ function ModalEditarTratamento({
               <input type="number" min="0" step="0.01" value={value} onChange={e => setValue(e.target.value)}
                 placeholder="0,00"
                 className="w-full h-10 px-3 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo" />
+              {escolhidoParticular?.value === null && !insurancePlanId && (
+                <p className="text-xs text-tinta-3 mt-1">valor não definido na tabela</p>
+              )}
             </div>
           </div>
 
@@ -1107,7 +1122,7 @@ function ModalEditarTratamento({
             </div>
             <div>
               <label className="block text-sm font-medium text-tinta mb-1">Convênio</label>
-              <select value={insurancePlanId} onChange={e => { setPlanId(e.target.value); setProcedureId(null) }}
+              <select value={insurancePlanId} onChange={e => { setPlanId(e.target.value); setProcedureId(null); setEscolhidoParticular(null) }}
                 className="w-full h-10 px-3 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo bg-white">
                 <option value="">Particular</option>
                 {insurancePlans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
