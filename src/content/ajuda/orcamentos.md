@@ -10,7 +10,7 @@ O orçamento é criado na ficha do paciente e enviado por WhatsApp como um link.
 ## Criar um orçamento
 
 1. Na ficha do paciente, abra a aba **Orçamentos** e clique em **Novo orçamento**.
-2. Para cada procedimento, preencha o nome, o **Dente** (se houver), a **Qtd** e o **Valor un. (R$)**. Comece a digitar o nome e escolha na [tabela particular](#tabela-particular): o valor vem junto (no orçamento a busca aparece sempre, qualquer que seja o convênio do paciente). Se o item da tabela está sem valor, aparece "valor não definido na tabela" e é preciso digitar o valor para salvar (no orçamento o valor precisa ser maior que zero); a mensagem de erro diz qual item está sem valor. Linhas em branco são ignoradas.
+2. Para cada procedimento, preencha o nome, o **Dente** (se houver), a **Qtd** e o **Valor un. (R$)**. Comece a digitar o nome (não precisa acertar os acentos: "extracao" acha "Extração") e escolha na [tabela particular](#tabela-particular): o valor vem junto (no orçamento a busca aparece sempre, qualquer que seja o convênio do paciente). Se o item da tabela está sem valor, aparece "valor não definido na tabela" e é preciso digitar o valor para salvar (no orçamento o valor precisa ser maior que zero); a mensagem de erro diz qual item está sem valor. Linhas em branco são ignoradas.
 3. Escreva **Observações** se quiser (ex.: condições de pagamento).
 4. Clique em **Criar orçamento**. Ele fica como rascunho até ser enviado.
 
