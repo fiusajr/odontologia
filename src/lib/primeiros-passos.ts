@@ -22,7 +22,7 @@ export function montarPassos(itens: ItensPrimeirosPassos): Passo[] {
   const passos: Passo[] = [
     { chave: 'clinica', titulo: 'Complete os dados da clínica', href: '/configuracoes/clinica', feito: itens.clinica, opcional: false },
     { chave: 'tabela', titulo: 'Defina os valores da sua tabela particular', href: '/configuracoes/tabela-particular', feito: itens.tabela, opcional: false },
-    { chave: 'horario', titulo: 'Configure os horários de marcação online', href: '/configuracoes/profissionais', feito: itens.horario, opcional: false },
+    { chave: 'horario', titulo: 'Configure os horários de marcação online (opcional)', href: '/configuracoes/profissionais', feito: itens.horario, opcional: true },
   ]
   if (itens.whatsapp !== null) {
     passos.push({ chave: 'whatsapp', titulo: 'Conecte o WhatsApp', href: '/configuracoes/mensagens', feito: itens.whatsapp, opcional: false })

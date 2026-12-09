@@ -81,7 +81,7 @@ O que o SQL faz (para conferir mais adiante):
 - [ ] Clicar em **Esconder**: o cartão some. Recarregar a agenda: continua escondido.
 - [ ] Banco: `onboarding_dismissed_at` da clínica nova está preenchido.
 - [ ] Como usuário que **não** é Dono da clínica nova (ex.: Recepcionista), o cartão nunca aparece.
-- [ ] (Opcional) Em outra clínica nova, concluir os passos obrigatórios (dados da clínica, tabela com valor, **Configure os horários de marcação online** (em Profissionais, ligando "Aceita marcação online" e definindo os horários), um paciente e, se o plano tem mensagens, WhatsApp conectado): o cartão some sozinho e `onboarding_completed_at` fica preenchido. **Convide sua equipe** é opcional e não influencia a conclusão.
+- [ ] (Opcional) Em outra clínica nova, concluir os passos obrigatórios (dados da clínica, tabela com valor, um paciente e, se o plano tem mensagens, WhatsApp conectado): o cartão some sozinho e `onboarding_completed_at` fica preenchido. **Configure os horários de marcação online** e **Convide sua equipe** são opcionais e não influenciam a conclusão (rodar antes `supabase/2026-12-09-primeiros-passos-horario-opcional.sql`).
 
 ## F. Clínicas antigas sem cartão
 
