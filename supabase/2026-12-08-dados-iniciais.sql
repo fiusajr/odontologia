@@ -254,19 +254,18 @@ $fn$;
 REVOKE ALL ON FUNCTION public.seed_anamnesis_novos_modelos(UUID) FROM PUBLIC, anon, authenticated;
 
 -- Clínicas que já existem:
--- (0) sem nenhum modelo: recebe os 4 (a própria função pula quem já tem);
--- (a) sem modelo padrão marcado: marca a Geral (pelo nome) ou, sem ela, o modelo mais antigo,
+-- (a) sem modelo padrão marcado: marca a Geral (pelo nome) ou, sem ela, o modelo mais antigo
+--     (nunca um dos 3 novos, para rodar de novo não marcar um deles),
 --     para os 3 novos não passarem à frente da Geral na escolha do padrão;
 -- (b) os 3 modelos novos.
 DO $seed$
 BEGIN
-  PERFORM public.seed_anamnesis_template(c.id) FROM clinics c;
-
   UPDATE anamnesis_templates t SET is_default = TRUE
   FROM (
     SELECT DISTINCT ON (a.clinic_id) a.id
     FROM anamnesis_templates a
     WHERE NOT EXISTS (SELECT 1 FROM anamnesis_templates d WHERE d.clinic_id = a.clinic_id AND d.is_default)
+      AND lower(btrim(a.name)) NOT IN ('anamnese infantil', 'anamnese ortodôntica', 'anamnese cirurgia/implante')
     ORDER BY a.clinic_id, (lower(btrim(a.name)) = 'anamnese geral') DESC, a.created_at, a.id
   ) x
   WHERE t.id = x.id;

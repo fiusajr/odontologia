@@ -2027,6 +2027,9 @@ async function verificarDadosIniciais(db, pre, clExistente, extras) {
     confere('existente sem Geral: o modelo mais antigo vira o padrão', (await padrao(extras.semGeral)) === 'Minha anamnese', await padrao(extras.semGeral))
     confere('existente com Geral e sem padrão: a Geral vira o padrão', (await padrao(extras.geralSemPadrao)) === 'Anamnese Geral', await padrao(extras.geralSemPadrao))
     confere('existente com padrão em outro modelo: o padrão não muda', (await padrao(extras.padraoOutro)) === 'Meu padrão', await padrao(extras.padraoOutro))
+    const zero = await nomes(extras.semModelos)
+    confere('existente sem nenhum modelo: só os 3 novos, sem Geral e sem padrão',
+      JSON.stringify(zero) === JSON.stringify(['Anamnese Cirurgia/Implante', 'Anamnese Infantil', 'Anamnese Ortodôntica']) && (await padrao(extras.semModelos)) === '', zero)
     confere('existente com Geral: ganha os 3 novos (4 modelos)', (await nomes(extras.geralSemPadrao)).length === 4)
   }
 }
@@ -2049,9 +2052,11 @@ await cenario('Dados iniciais no banco da produção (antigo + entregas até a a
   await db.query(`DELETE FROM anamnesis_templates WHERE clinic_id = $1`, [clinic])
   await db.query(`INSERT INTO anamnesis_templates (clinic_id, name, questions) VALUES ($1, 'Minha anamnese', '[]')`, [clinic])
   await db.query(`INSERT INTO anamnesis_templates (clinic_id, name, questions, is_default) VALUES ($1, 'Meu padrão', '[]', true)`, [padraoOutro])
+  const { clinic: semModelos } = await cadastrar(db, 'din-prod-pre4@exemplo.test', { clinica: 'Clínica sem modelos' })
+  await db.query(`DELETE FROM anamnesis_templates WHERE clinic_id = $1`, [semModelos])
   await rodar(db, DADOS)
   await rodar(db, DADOS)
-  await verificarDadosIniciais(db, 'din-prod', clinic, { semGeral: clinic, geralSemPadrao, padraoOutro })
+  await verificarDadosIniciais(db, 'din-prod', clinic, { semGeral: clinic, geralSemPadrao, padraoOutro, semModelos })
 }, { precisaAntigo: true })
 
 await cenario('RLS: banco novo com o arquivo dos dados iniciais 2x', async () => {
