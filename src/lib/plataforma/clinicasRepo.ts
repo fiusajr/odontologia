@@ -7,7 +7,7 @@ import { clinicaBloqueada, hojeSaoPaulo, type Situacao } from './situacao'
 import type { PlanoInput } from './planos'
 import { custoCentavos, cotacaoDolar, percentualUsado } from '@/lib/ia/franquia'
 import { monthStartIso } from '@/lib/ia/uso'
-import { lerFranquiaCentavos, lerConsumoPlataforma } from '@/lib/ia/repo'
+import { lerConsumoPlataforma } from '@/lib/ia/repo'
 
 function falha(contexto: string, error: { message: string } | null): void {
   if (error) throw new Error(`${contexto}: ${error.message}`)
@@ -180,7 +180,7 @@ export function createClinicasRepo(admin: SupabaseClient) {
     async ficha(id: string, agora: Date) {
       const { data, error } = await admin
         .from('clinics')
-        .select('id, name, cnpj, phone, address, status, trial_ends_at, manual_suspension, cancelled_at, delete_after, created_at, plans(id, name), ' +
+        .select('id, name, cnpj, phone, address, status, trial_ends_at, manual_suspension, cancelled_at, delete_after, created_at, plans(id, name, ai_allowance_cents), ' +
           'billing_document, billing_email, billing_method, asaas_subscription_id, cancel_at')
         .eq('id', id)
         .maybeSingle()
@@ -190,7 +190,7 @@ export function createClinicasRepo(admin: SupabaseClient) {
         id: string; name: string; cnpj: string | null; phone: string | null; address: string | null
         status: Situacao; trial_ends_at: string | null; manual_suspension: boolean
         cancelled_at: string | null; delete_after: string | null; created_at: string
-        plans: { id: string; name: string } | null
+        plans: { id: string; name: string; ai_allowance_cents: number | null } | null
         billing_document: string | null; billing_email: string | null; billing_method: FormaPagamento | null
         asaas_subscription_id: string | null; cancel_at: string | null
       }
@@ -229,15 +229,21 @@ export function createClinicasRepo(admin: SupabaseClient) {
           link: linkSeguro(p.invoice_url),
         })),
       }
-      const { data: conexao, error: e5 } = await admin.from('ai_connections').select('api_key').eq('clinic_id', id).maybeSingle()
-      falha('ficha/ia', e5)
-      const franquiaCentavos = await lerFranquiaCentavos(admin, id)
-      const usadoCentavos = custoCentavos(await lerConsumoPlataforma(admin, id, monthStartIso(agora)), cotacaoDolar())
-      const ia: IaFicha = {
-        franquiaCentavos,
-        usadoCentavos,
-        percentual: percentualUsado(usadoCentavos, franquiaCentavos),
-        chavePropria: !!(conexao as { api_key: string | null } | null)?.api_key,
+      // A IA nunca derruba a ficha: se a leitura falhar, a linha some.
+      let ia: IaFicha | null = null
+      try {
+        const { data: conexao, error: e5 } = await admin.from('ai_connections').select('api_key').eq('clinic_id', id).maybeSingle()
+        falha('ficha/ia', e5)
+        const franquiaCentavos = Number(c.plans?.ai_allowance_cents ?? 0)
+        const usadoCentavos = custoCentavos(await lerConsumoPlataforma(admin, id, monthStartIso(agora)), cotacaoDolar())
+        ia = {
+          franquiaCentavos,
+          usadoCentavos,
+          percentual: percentualUsado(usadoCentavos, franquiaCentavos),
+          chavePropria: !!(conexao as { api_key: string | null } | null)?.api_key,
+        }
+      } catch (e) {
+        console.error('[admin/ficha] falha ao ler a IA do mês:', (e as Error).message)
       }
       const usuarios = await Promise.all(
         ((us ?? []) as unknown as { user_id: string; name: string | null; active: boolean; clinic_roles: { name: string } | null }[]).map(

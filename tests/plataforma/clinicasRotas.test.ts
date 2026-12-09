@@ -179,6 +179,17 @@ describe('GET /api/admin/clinicas/[id]', () => {
     estado.admin = g.admin
     expect((await (await DETALHE(req('http://x'), ctx(CID))).json()).ia.chavePropria).toBe(true)
   })
+  it('ficha segue com 200 e ia null quando a leitura do consumo falha', async () => {
+    const f = fakeAdmin((q) => ({ data: q.table === 'clinics' ? clinica : [], error: null }))
+    ;(f.admin as unknown as { rpc: unknown }).rpc = async () => ({ data: null, error: { message: 'rpc quebrou' } })
+    estado.admin = f.admin
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const r = await DETALHE(req('http://x'), ctx(CID))
+    expect(r.status).toBe(200)
+    expect((await r.json()).ia).toBeNull()
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
+  })
   it('404 e 422', async () => {
     estado.admin = fakeAdmin(() => ({ data: null, error: null })).admin
     expect((await DETALHE(req('http://x'), ctx(CID))).status).toBe(404)

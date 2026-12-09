@@ -21,7 +21,7 @@ type Ficha = {
   }
   usuarios: { nome: string; email: string; cargo: string; ativo: boolean }[]
   cobranca: CobrancaFicha
-  ia: IaFicha
+  ia: IaFicha | null
   eventos: { quando: string; tipo: string; quemNome: string | null; detalhe: unknown }[]
   aApagar: boolean
 }
@@ -142,12 +142,16 @@ export function FichaClinica({ id }: { id: string }) {
       </Bloco>
 
       <Bloco titulo="Plano">
-        <p className="text-sm text-tinta-2 mb-3">
-          {ficha.ia.chavePropria
-            ? 'Usa chave própria da OpenAI'
-            : `IA do mês: ${formatarCentavos(ficha.ia.usadoCentavos)} de ${formatarCentavos(ficha.ia.franquiaCentavos)} (${ficha.ia.percentual}%)`}
-        </p>
         <p className="text-sm text-tinta-2 mb-3">Plano atual: <strong>{c.plano?.nome ?? 'sem plano'}</strong></p>
+        {ficha.ia && (
+          <p className="text-sm text-tinta-2 mb-3">
+            {ficha.ia.chavePropria
+              ? 'Usa chave própria da OpenAI'
+              : ficha.ia.franquiaCentavos <= 0
+                ? 'Sem IA incluída no plano'
+                : `IA do mês: ${formatarCentavos(ficha.ia.usadoCentavos)} de ${formatarCentavos(ficha.ia.franquiaCentavos)} (${ficha.ia.percentual}%)`}
+          </p>
+        )}
         <div className="flex gap-2">
           <select value={planoSel} onChange={(e) => setPlanoSel(e.target.value)} aria-label="Novo plano" className={`${selectCls} h-10`}>
             <option value="">Escolha um plano</option>
