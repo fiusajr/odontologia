@@ -81,7 +81,7 @@ function Fileira({
 export default function MeuSorriso({ view }: { view: SorrisoView }) {
   const [selecionado, setSelecionado] = useState<number | null>(null)
   const { total, concluidos, emAndamento } = view
-  const selecionar = (n: number) => setSelecionado(n)
+  const selecionar = (n: number) => setSelecionado((s) => (s === n ? null : n))
   const doDente = selecionado !== null ? (view.porDente[selecionado] ?? []) : []
 
   return (
@@ -120,23 +120,25 @@ export default function MeuSorriso({ view }: { view: SorrisoView }) {
             </li>
           ))}
         </ul>
-        {selecionado === null ? (
-          <p className="mt-2 text-center text-[11px] text-tinta-4">
-            {total > 0 ? 'Toque num dente colorido para ver o que foi feito nele.' : 'Seu plano de tratamento aparecerá aqui.'}
-          </p>
-        ) : (
-          <section aria-live="polite" className="mt-2.5 border-t border-porcelana pt-2.5">
-            <h3 className="mb-1 text-[13px] font-semibold text-tinta">{tituloDoDente(selecionado)}</h3>
-            <ul>
-              {doDente.map((t) => (
-                <li key={t.id} className="flex items-start justify-between gap-2 border-t border-porcelana py-2 text-xs first:border-t-0">
-                  <span className="min-w-0 break-words text-tinta">{t.procedure}</span>
-                  <Selo t={t} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <div aria-live="polite">
+          {selecionado === null ? (
+            <p className="mt-2 text-center text-[11px] text-tinta-4">
+              {total > 0 ? 'Toque num dente colorido para ver o que foi feito nele.' : 'Seu plano de tratamento aparecerá aqui.'}
+            </p>
+          ) : (
+            <section className="mt-2.5 border-t border-porcelana pt-2.5">
+              <h3 className="mb-1 text-[13px] font-semibold text-tinta">{tituloDoDente(selecionado)}</h3>
+              <ul>
+                {doDente.map((t) => (
+                  <li key={t.id} className="flex items-start justify-between gap-2 border-t border-porcelana py-2 text-xs first:border-t-0">
+                    <span className="min-w-0 break-words text-tinta">{t.procedure}</span>
+                    <Selo t={t} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       </section>
     </>
   )

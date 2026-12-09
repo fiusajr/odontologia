@@ -64,6 +64,12 @@ describe('montarSorriso', () => {
     ])
     expect(s.porDente[16].map((x) => x.id)).toEqual(['b', 'a'])
   })
+  it('desempata de forma determinística por procedimento e id', () => {
+    const a: TratamentoPortal = { id: 'b', procedure: 'Restauração', status: 'planned', executado_em: null, dentes: [16] }
+    const b: TratamentoPortal = { id: 'a', procedure: 'Clareamento interno', status: 'planned', executado_em: null, dentes: [16] }
+    expect(montarSorriso([a, b]).porDente[16].map((x) => x.procedure)).toEqual(['Clareamento interno', 'Restauração'])
+    expect(montarSorriso([b, a]).porDente[16].map((x) => x.procedure)).toEqual(['Clareamento interno', 'Restauração'])
+  })
   it('ignora dentes fora da FDI', () => {
     const s = montarSorriso([t('a', 'completed', [19, 99, 0])])
     expect(s.estados).toEqual({})

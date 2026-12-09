@@ -58,13 +58,14 @@ const PESO: Record<TratamentoPortal['status'], number> = {
 
 function comparar(a: TratamentoPortal, b: TratamentoPortal): number {
   if (PESO[a.status] !== PESO[b.status]) return PESO[a.status] - PESO[b.status]
-  if (a.status === 'completed') {
-    if (a.executado_em === b.executado_em) return 0
+  if (a.status === 'completed' && a.executado_em !== b.executado_em) {
     if (a.executado_em === null) return 1
     if (b.executado_em === null) return -1
     return a.executado_em < b.executado_em ? 1 : -1
   }
-  return 0
+  const porProcedimento = a.procedure.localeCompare(b.procedure, 'pt-BR')
+  if (porProcedimento !== 0) return porProcedimento
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
 export function montarSorriso(t: TratamentoPortal[]): SorrisoView {
