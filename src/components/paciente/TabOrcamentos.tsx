@@ -15,6 +15,8 @@ import { STAGE_LABEL } from '@/lib/orcamentos/etapas'
 import { actionsFor, eventLabel, totalDoOrcamento } from '@/lib/orcamentos/aba'
 import type { Budget, BudgetEvent, BudgetItem, BudgetStatus } from '@/types'
 import { usePode } from '@/lib/acesso/tela'
+import { ProcedimentoParticularPicker } from '@/components/tabela-particular/ProcedimentoParticularPicker'
+import { validarItensOrcamento } from '@/lib/tabela-particular/regras'
 
 interface Props {
   patientId: string
@@ -459,6 +461,16 @@ function ModalNovoOrcamento({ patientId, clinicId, professionalId, onClose, onSa
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [semValorNaTabela, setSemValorNaTabela] = useState<Set<string>>(new Set())
+
+  function marcarSemValor(id: string, semValor: boolean) {
+    setSemValorNaTabela(prev => {
+      if (prev.has(id) === semValor) return prev
+      const n = new Set(prev)
+      if (semValor) n.add(id); else n.delete(id)
+      return n
+    })
+  }
 
   const total = items.reduce((s, i) => {
     const qty = parseFloat(i.quantity) || 0
@@ -471,8 +483,9 @@ function ModalNovoOrcamento({ patientId, clinicId, professionalId, onClose, onSa
   }
 
   async function handleSave() {
-    const valid = items.filter(i => i.procedure.trim() && parseFloat(i.unit_price) > 0)
-    if (valid.length === 0) { setError('Adicione ao menos um procedimento com valor.'); return }
+    const v = validarItensOrcamento(items)
+    if (!v.ok) { setError(v.erro); return }
+    const valid = v.indicesValidos.map(i => items[i])
     setError('')
     setSaving(true)
     const supabase = createClient()
@@ -522,12 +535,19 @@ function ModalNovoOrcamento({ patientId, clinicId, professionalId, onClose, onSa
                     </button>
                   )}
                 </div>
-                <input
-                  value={item.procedure}
-                  onChange={e => updateItem(item.id, { procedure: e.target.value })}
+                <ProcedimentoParticularPicker
+                  clinicId={clinicId}
+                  text={item.procedure}
+                  onText={t => { updateItem(item.id, { procedure: t }); marcarSemValor(item.id, false) }}
+                  onPick={p => {
+                    updateItem(item.id, { procedure: p.name, unit_price: p.value === null ? '' : String(p.value) })
+                    marcarSemValor(item.id, p.value === null)
+                  }}
                   placeholder="Nome do procedimento"
-                  className="w-full h-9 px-3 rounded-lg border border-linha text-sm bg-white focus:outline-none focus:ring-2 focus:ring-petroleo"
                 />
+                {semValorNaTabela.has(item.id) && (
+                  <p className="text-xs text-tinta-3">valor não definido na tabela</p>
+                )}
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="block text-xs text-tinta-3 mb-1">Dente</label>
