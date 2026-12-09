@@ -7491,7 +7491,7 @@ $seed$;
 -- (a) sem modelo padrão marcado: marca a Geral (pelo nome) ou, sem ela, o modelo mais antigo
 --     (nunca um dos 3 novos, para rodar de novo não marcar um deles),
 --     para os 3 novos não passarem à frente da Geral na escolha do padrão;
--- (b) os 3 modelos novos.
+-- (b) os 3 modelos novos, só para clínica que já tem algum modelo (sem nenhum, continua sem).
 DO $seed$
 BEGIN
   UPDATE anamnesis_templates t SET is_default = TRUE
@@ -7504,14 +7504,15 @@ BEGIN
   ) x
   WHERE t.id = x.id;
 
-  PERFORM public.seed_anamnesis_novos_modelos(c.id) FROM clinics c;
+  -- Clínica sem nenhum modelo continua sem modelos (não ganha os 3 novos).
+  PERFORM public.seed_anamnesis_novos_modelos(c.id) FROM clinics c
+  WHERE EXISTS (SELECT 1 FROM anamnesis_templates a WHERE a.clinic_id = c.id);
 END
 $seed$;
 
 -- ── 3. Primeiros passos ─────────────────────────────────────
--- Cartão "Primeiros passos" do Dono da clínica nova. Banco novo: sem clínica
--- para dispensar. Fora do GRANT UPDATE de clinics: só as
--- funções abaixo gravam.
+-- Cartão "Primeiros passos" do Dono da clínica nova. Em banco novo não há clínica
+-- para dispensar. Fora do GRANT UPDATE de clinics: só as funções abaixo gravam.
 ALTER TABLE clinics ADD COLUMN IF NOT EXISTS onboarding_dismissed_at TIMESTAMPTZ;
 ALTER TABLE clinics ADD COLUMN IF NOT EXISTS onboarding_completed_at TIMESTAMPTZ;
 

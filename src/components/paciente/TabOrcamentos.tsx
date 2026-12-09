@@ -544,6 +544,7 @@ function ModalNovoOrcamento({ patientId, clinicId, professionalId, onClose, onSa
                     marcarSemValor(item.id, p.value === null)
                   }}
                   placeholder="Nome do procedimento"
+                  inputClassName="h-9"
                 />
                 {semValorNaTabela.has(item.id) && (
                   <p className="text-xs text-tinta-3">valor não definido na tabela</p>

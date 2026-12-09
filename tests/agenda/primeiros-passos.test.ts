@@ -31,7 +31,7 @@ describe('montarPassos', () => {
     expect(p.map((x) => [x.chave, x.titulo, x.href, x.opcional])).toEqual([
       ['clinica', 'Complete os dados da clínica', '/configuracoes/clinica', false],
       ['tabela', 'Defina os valores da sua tabela particular', '/configuracoes/tabela-particular', false],
-      ['horario', 'Configure seu horário de atendimento', '/configuracoes/profissionais', false],
+      ['horario', 'Configure os horários de marcação online', '/configuracoes/profissionais', false],
       ['whatsapp', 'Conecte o WhatsApp', '/configuracoes/mensagens', false],
       ['paciente', 'Cadastre seu primeiro paciente', '/pacientes', false],
       ['equipe', 'Convide sua equipe (opcional)', '/configuracoes/usuarios', true],

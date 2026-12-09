@@ -13,9 +13,11 @@ interface Props {
   onPick: (p: ProcedimentoParticular) => void
   placeholder: string
   required?: boolean
+  /** Altura do campo; padrão h-10 (modais de tratamento). */
+  inputClassName?: string
 }
 
-export function ProcedimentoParticularPicker({ clinicId, text, onText, onPick, placeholder, required }: Props) {
+export function ProcedimentoParticularPicker({ clinicId, text, onText, onPick, placeholder, required, inputClassName = 'h-10' }: Props) {
   const [results, setResults] = useState<ProcedimentoParticular[]>([])
   const [open, setOpen] = useState(false)
   const [searching, setSearching] = useState(false)
@@ -47,7 +49,7 @@ export function ProcedimentoParticularPicker({ clinicId, text, onText, onPick, p
         onFocus={() => { setOpen(true); search(text) }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder={placeholder}
-        className="w-full h-10 px-3 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo"
+        className={`w-full ${inputClassName} px-3 rounded-lg border border-linha text-sm focus:outline-none focus:ring-2 focus:ring-petroleo`}
       />
       {open && (
         <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-linha rounded-lg shadow-lg max-h-56 overflow-y-auto">

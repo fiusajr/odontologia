@@ -10,8 +10,10 @@ import type { ProcedimentoParticular } from '@/lib/tabela-particular/tipos'
 import { CATEGORIAS, agruparPorCategoria, resumoValores } from '@/lib/tabela-particular/categorias'
 import { atualizarProcedimento, carregarTabela, criarProcedimento } from '@/lib/tabela-particular/dados'
 
+import { lerValor } from '@/lib/tabela-particular/valor'
+
 const ERRO_CARREGAR = 'Não foi possível carregar a tabela particular. Tente de novo.'
-const ERRO_VALOR_INVALIDO = 'Valor inválido. Digite só números, por exemplo 150,00.'
+const ERRO_VALOR_INVALIDO = 'Valor inválido. Digite só números, por exemplo 150,00 (máximo 99.999.999,99).'
 const OUTROS = 'Outros'
 
 const inputCls =
@@ -23,15 +25,6 @@ const btnSecundario =
 
 function semAcento(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-}
-
-/** Vazio vira null; aceita vírgula decimal; texto que não é número vira undefined (erro). */
-function lerValor(txt: string): number | null | undefined {
-  const t = txt.trim().replace(/^R\$\s*/i, '').replace(',', '.')
-  if (t === '') return null
-  if (!/^\d+(\.\d+)?$/.test(t)) return undefined
-  const n = parseFloat(t)
-  return Number.isFinite(n) ? n : undefined
 }
 
 function valorParaCampo(v: number | null): string {

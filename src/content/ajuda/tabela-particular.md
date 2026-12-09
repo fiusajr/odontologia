@@ -15,7 +15,7 @@ Eles vêm **só com o nome, sem valor**. Os preços são da sua clínica: você 
 3. Digite o valor no campo do procedimento.
 4. Saia do campo ou aperte **Enter**: o valor é salvo na hora.
 
-Se apagar o valor e sair do campo, o procedimento volta a ficar como **valor não definido**. Se digitar algo que não é número, a tela avisa "Valor inválido. Digite só números, por exemplo 150,00.".
+Se apagar o valor e sair do campo, o procedimento volta a ficar como **valor não definido**. Se digitar algo que não é número, a tela avisa "Valor inválido. Digite só números, por exemplo 150,00 (máximo 99.999.999,99).". Valores com ponto de milhar, como 1.500,00, são aceitos.
 
 Para mudar o nome, clique em **Renomear**, escreva o novo nome e clique em **Salvar**.
 
@@ -31,14 +31,14 @@ Se a clínica deixou de fazer um procedimento, clique em **Desativar**. Ele sai 
 
 ## Usar no tratamento e no orçamento
 
-Quando o convênio do paciente é **Particular**, o campo do procedimento busca na tabela:
+O campo do procedimento busca na tabela:
 
-- no tratamento, em [Pacientes](#pacientes), aba **Tratamentos**;
-- no orçamento, em [Orçamentos](#orcamentos), aba **Orçamentos** da ficha.
+- no tratamento, em [Pacientes](#pacientes), aba **Tratamentos**, quando o convênio do paciente é **Particular**;
+- no orçamento, em [Orçamentos](#orcamentos), aba **Orçamentos** da ficha, sempre (o orçamento não tem convênio).
 
 Ao escolher um item da lista, o nome e o valor são preenchidos. Você ainda pode digitar um procedimento que não está na tabela, com o valor que quiser.
 
-Se o item escolhido ainda está sem valor na tabela, o campo de valor fica vazio e aparece o aviso **valor não definido na tabela**. Digite o valor para poder salvar. No tratamento, o valor 0 é aceito. No orçamento, um item com procedimento e sem valor impede de salvar, e a mensagem diz qual item está faltando. Itens totalmente em branco são ignorados.
+Se o item escolhido ainda está sem valor na tabela, o campo de valor fica vazio e aparece o aviso **valor não definido na tabela**. Digite o valor para poder salvar. No tratamento, o valor 0 é aceito. No orçamento, o valor precisa ser maior que zero: um item com procedimento e sem valor (ou com 0) impede de salvar, e a mensagem diz qual item está faltando. Itens totalmente em branco são ignorados.
 
 ## Quem pode mexer
 

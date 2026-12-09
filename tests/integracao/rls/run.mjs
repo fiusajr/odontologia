@@ -2028,8 +2028,8 @@ async function verificarDadosIniciais(db, pre, clExistente, extras) {
     confere('existente com Geral e sem padrão: a Geral vira o padrão', (await padrao(extras.geralSemPadrao)) === 'Anamnese Geral', await padrao(extras.geralSemPadrao))
     confere('existente com padrão em outro modelo: o padrão não muda', (await padrao(extras.padraoOutro)) === 'Meu padrão', await padrao(extras.padraoOutro))
     const zero = await nomes(extras.semModelos)
-    confere('existente sem nenhum modelo: só os 3 novos, sem Geral e sem padrão',
-      JSON.stringify(zero) === JSON.stringify(['Anamnese Cirurgia/Implante', 'Anamnese Infantil', 'Anamnese Ortodôntica']) && (await padrao(extras.semModelos)) === '', zero)
+    confere('existente sem nenhum modelo: continua sem modelos',
+      zero.length === 0 && (await padrao(extras.semModelos)) === '', zero)
     confere('existente com Geral: ganha os 3 novos (4 modelos)', (await nomes(extras.geralSemPadrao)).length === 4)
   }
 }

@@ -10,7 +10,7 @@ Para quem vai testar: siga na ordem. Marque cada item. Se algo não bater, pare 
 
 O que o SQL faz (para conferir mais adiante):
 - **Tabela particular:** clínica sem nenhum procedimento ganha os 47 nomes (valor em branco). Clínica nova ganha ao ser criada. Rodar de novo não traz de volta o que a clínica apagou nem reativa o que desativou.
-- **Anamneses:** clínica nova ganha 4 modelos (Geral como padrão, Infantil, Ortodôntica, Cirurgia/Implante). Clínica que já existe ganha só os 3 novos (sem recriar um de mesmo nome) e continua com um modelo padrão.
+- **Anamneses:** clínica nova ganha 4 modelos (Geral como padrão, Infantil, Ortodôntica, Cirurgia/Implante). Clínica que já existe e tem algum modelo ganha só os 3 novos (sem recriar um de mesmo nome) e continua com um modelo padrão; clínica sem nenhum modelo continua sem modelos.
 - **Primeiros passos:** clínicas que já existem nascem com o cartão **dispensado**, só na primeira execução. Só clínica criada depois vê o cartão.
 
 ## 0. Antes de começar
@@ -43,7 +43,7 @@ O que o SQL faz (para conferir mais adiante):
   from clinics c left join anamnesis_templates t on t.clinic_id = c.id
   group by c.id having count(*) filter (where t.is_default) <> 1;
   ```
-  O esperado é **nenhuma linha**. Única exceção aceita: clínica antiga que não tinha nenhum modelo, que termina com os 3 novos e sem padrão (`modelos = 3`, `padroes = 0`).
+  O esperado é **nenhuma linha**. Única exceção aceita: clínica antiga que não tinha nenhum modelo, que continua sem modelos (`modelos = 0`, `padroes = 0`).
 - [ ] Conferir o cartão das clínicas que já existiam:
   ```sql
   select id, onboarding_dismissed_at, onboarding_completed_at from clinics order by created_at;
@@ -54,7 +54,7 @@ O que o SQL faz (para conferir mais adiante):
 ## B. Clínica nova: cartão, tabela e anamneses
 
 - [ ] Criar uma clínica nova pelo cadastro com o e-mail de teste.
-- [ ] Na **Agenda** aparece o cartão **Primeiros passos** (visível só para o Dono) com a barra de progresso "0 de N" e a lista de passos. Cada passo pendente é um link; os feitos aparecem riscados.
+- [ ] Na **Agenda** aparece o cartão **Primeiros passos** (visível só para o Dono) com a barra de progresso "1 de N" (o passo **Complete os dados da clínica** já nasce feito, pois documento e endereço são obrigatórios no cadastro) e a lista de passos. Cada passo pendente é um link; os feitos aparecem riscados.
 - [ ] Banco: `select count(*) from private_procedures where clinic_id = '<id da clínica nova>';` devolve **47**, e `select count(*) from private_procedures where clinic_id = '<id da clínica nova>' and value is not null;` devolve **0**.
 - [ ] Banco: `select name, is_default from anamnesis_templates where clinic_id = '<id da clínica nova>';` devolve **4** linhas (Anamnese Geral com `is_default = true`, Infantil, Ortodôntica e Cirurgia/Implante).
 - [ ] Em **Configurações > Tabela particular** aparecem os 47 nomes, agrupados por categoria, com o valor em branco.
@@ -81,7 +81,7 @@ O que o SQL faz (para conferir mais adiante):
 - [ ] Clicar em **Esconder**: o cartão some. Recarregar a agenda: continua escondido.
 - [ ] Banco: `onboarding_dismissed_at` da clínica nova está preenchido.
 - [ ] Como usuário que **não** é Dono da clínica nova (ex.: Recepcionista), o cartão nunca aparece.
-- [ ] (Opcional) Em outra clínica nova, concluir os passos obrigatórios (dados da clínica, tabela com valor, horário, um paciente e, se o plano tem mensagens, WhatsApp conectado): o cartão some sozinho e `onboarding_completed_at` fica preenchido. **Convide sua equipe** é opcional e não influencia a conclusão.
+- [ ] (Opcional) Em outra clínica nova, concluir os passos obrigatórios (dados da clínica, tabela com valor, **Configure os horários de marcação online** (em Profissionais, ligando "Aceita marcação online" e definindo os horários), um paciente e, se o plano tem mensagens, WhatsApp conectado): o cartão some sozinho e `onboarding_completed_at` fica preenchido. **Convide sua equipe** é opcional e não influencia a conclusão.
 
 ## F. Clínicas antigas sem cartão
 

@@ -24,10 +24,12 @@ Em clínica nova, o dono vê no topo da [Agenda](#agenda) o cartão **Primeiros 
 
 - Complete os dados da clínica;
 - Defina os valores da sua tabela particular;
-- Configure seu horário de atendimento;
+- Configure os horários de marcação online;
 - Conecte o WhatsApp (só aparece se o plano da clínica inclui mensagens);
 - Cadastre seu primeiro paciente;
 - Convide sua equipe (opcional: não conta no progresso).
+
+Os horários de atendimento ficam em [Profissionais](#profissionais): abra o profissional e ligue **Aceita marcação online (WhatsApp e portal)**; só então aparece o campo para definir os horários. Se a clínica não quer marcação online, pode dispensar o cartão.
 
 Para esconder o cartão, clique em **Dispensar** e confirme em **Esconder**. Ele não volta. Quando todos os itens obrigatórios estiverem prontos, o cartão também some e não volta mais. Só o dono vê o cartão, e só em clínicas novas.
 
