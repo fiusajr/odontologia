@@ -16,6 +16,7 @@ const dados: Record<string, Linha[]> = {
   })),
   treatments: ['A', 'B', 'C'].map((p) => ({
     id: `tr-${p}`, clinic_id: p === 'C' ? 'c2' : 'c1', patient_id: p, procedure: 'x', status: 'completed', completed_at: '2026-01-01', date: '2026-01-01',
+    treatment_teeth: p === 'A' ? [{ tooth_number: 26 }, { tooth_number: 11 }, { tooth_number: 26 }] : null,
   })),
   payments: ['A', 'B', 'C'].map((p) => ({
     id: `pg-${p}`, clinic_id: p === 'C' ? 'c2' : 'c1', patient_id: p, amount: 10, due_date: '2026-12-20', status: 'pending',
@@ -62,6 +63,12 @@ describe('isolamento das leituras do portal', () => {
     expect(r.map((t) => t.id)).toEqual(['tr-A'])
     expect(r[0]).not.toHaveProperty('value')
     expect(r[0].executado_em).toBe('2026-01-01')
+    expect(r[0].dentes).toEqual([11, 26])
+    expect(r[0]).not.toHaveProperty('faces')
+  })
+  it('tratamento sem dentes devolve lista vazia', async () => {
+    const r = await deps().deps.tratamentos('c1', 'B')
+    expect(r[0].dentes).toEqual([])
   })
   it('parcelas devolve só as de A', async () => {
     const r = await deps().deps.parcelas('c1', 'A')
