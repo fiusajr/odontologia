@@ -1934,7 +1934,7 @@ await cenario('Avaliação pós-consulta no banco da produção (antigo + entreg
 }, { precisaAntigo: true })
 
 // ── Dados iniciais da clínica (tabela particular: private_procedures) ──
-async function verificarDadosIniciais(db, pre, clExistente) {
+async function verificarDadosIniciais(db, pre, clExistente, extras) {
   const { uid: donoA, clinic: clA } = await cadastrar(db, `${pre}-a@exemplo.test`, { clinica: 'Clínica A' })
   const { clinic: clB } = await cadastrar(db, `${pre}-b@exemplo.test`, { clinica: 'Clínica B' })
   const total = (cl) => valor(db, 'SELECT count(*)::int FROM private_procedures WHERE clinic_id = $1', [cl])
@@ -1998,6 +1998,37 @@ async function verificarDadosIniciais(db, pre, clExistente) {
     await comPapel(db, papel, () => esperaErro(`${papel} não executa seed_private_procedures`,
       db.query('SELECT public.seed_private_procedures($1)', [clB]), 'permission denied'))
   }
+
+  // ── modelos de anamnese ──
+  const modelos = async (cl) => (await db.query('SELECT name, is_default, questions FROM anamnesis_templates WHERE clinic_id = $1 ORDER BY name', [cl])).rows
+  const NOMES = ['Anamnese Cirurgia/Implante', 'Anamnese Geral', 'Anamnese Infantil', 'Anamnese Ortodôntica']
+  const mA = await modelos(clA)
+  confere('clínica nova tem os 4 modelos de anamnese', JSON.stringify(mA.map((m) => m.name)) === JSON.stringify(NOMES), mA.map((m) => m.name))
+  confere('só a Geral é o padrão na clínica nova', mA.filter((m) => m.is_default).map((m) => m.name).join() === 'Anamnese Geral')
+  const qtd = Object.fromEntries(mA.map((m) => [m.name, m.questions.length]))
+  confere('perguntas: Geral 11, Infantil 12, Ortodôntica 9, Cirurgia/Implante 11',
+    qtd['Anamnese Geral'] === 11 && qtd['Anamnese Infantil'] === 12 && qtd['Anamnese Ortodôntica'] === 9 && qtd['Anamnese Cirurgia/Implante'] === 11, qtd)
+  const formaOk = mA.every((m) => m.questions.every((q) => q.id && q.text && ['text', 'yesno', 'options'].includes(q.type) &&
+    (q.type === 'options' ? Array.isArray(q.options) && q.options.length > 1 : q.options === undefined)))
+  confere('toda pergunta tem id, text, type válido e options só em options', formaOk)
+  confere('ids das perguntas são únicos dentro do modelo', mA.every((m) => new Set(m.questions.map((q) => q.id)).size === m.questions.length))
+
+  // apagar 1 dos 3 novos e rodar o arquivo de novo: não volta
+  await db.query(`DELETE FROM anamnesis_templates WHERE clinic_id = $1 AND name = 'Anamnese Infantil'`, [clA])
+  await rodar(db, DADOS)
+  confere('modelo novo apagado não volta (a clínica ainda tem os outros)', (await modelos(clA)).length === 3)
+
+  if (extras) {
+    const nomes = async (cl) => (await modelos(cl)).map((m) => m.name)
+    const padrao = async (cl) => (await modelos(cl)).filter((m) => m.is_default).map((m) => m.name).join()
+    const sem = await nomes(extras.semGeral)
+    confere('existente sem Geral: ganha os 3 novos e não recebe a Geral de volta',
+      JSON.stringify(sem) === JSON.stringify(['Anamnese Cirurgia/Implante', 'Anamnese Infantil', 'Anamnese Ortodôntica', 'Minha anamnese']), sem)
+    confere('existente sem Geral: o modelo mais antigo vira o padrão', (await padrao(extras.semGeral)) === 'Minha anamnese', await padrao(extras.semGeral))
+    confere('existente com Geral e sem padrão: a Geral vira o padrão', (await padrao(extras.geralSemPadrao)) === 'Anamnese Geral', await padrao(extras.geralSemPadrao))
+    confere('existente com padrão em outro modelo: o padrão não muda', (await padrao(extras.padraoOutro)) === 'Meu padrão', await padrao(extras.padraoOutro))
+    confere('existente com Geral: ganha os 3 novos (4 modelos)', (await nomes(extras.geralSemPadrao)).length === 4)
+  }
 }
 
 await cenario('Dados iniciais (banco novo + arquivo 2x)', async () => {
@@ -2012,9 +2043,15 @@ await cenario('Dados iniciais no banco da produção (antigo + entregas até a a
   const db = await novoBanco(SCHEMA_ANTIGO)
   for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, VOZ, EXCLUIR, DOCS, ETIQUETAS, PORTAL, CUIDADOS, BLOQUEIOS, FICHA, AVALIACAO]) await rodar(db, sql)
   const { clinic } = await cadastrar(db, 'din-prod-pre@exemplo.test', { clinica: 'Clínica Antiga' })
+  const { clinic: geralSemPadrao } = await cadastrar(db, 'din-prod-pre2@exemplo.test', { clinica: 'Clínica com Geral' })
+  const { clinic: padraoOutro } = await cadastrar(db, 'din-prod-pre3@exemplo.test', { clinica: 'Clínica com padrão' })
+  // a clínica antiga apagou a Geral e criou o próprio modelo; a terceira marcou outro como padrão
+  await db.query(`DELETE FROM anamnesis_templates WHERE clinic_id = $1`, [clinic])
+  await db.query(`INSERT INTO anamnesis_templates (clinic_id, name, questions) VALUES ($1, 'Minha anamnese', '[]')`, [clinic])
+  await db.query(`INSERT INTO anamnesis_templates (clinic_id, name, questions, is_default) VALUES ($1, 'Meu padrão', '[]', true)`, [padraoOutro])
   await rodar(db, DADOS)
   await rodar(db, DADOS)
-  await verificarDadosIniciais(db, 'din-prod', clinic)
+  await verificarDadosIniciais(db, 'din-prod', clinic, { semGeral: clinic, geralSemPadrao, padraoOutro })
 }, { precisaAntigo: true })
 
 await cenario('RLS: banco novo com o arquivo dos dados iniciais 2x', async () => {

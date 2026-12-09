@@ -2171,6 +2171,71 @@ GRANT EXECUTE ON FUNCTION public.save_evolution_with_actions(UUID, UUID, UUID, U
 
 
 -- ── Modelo de anamnese padrão (2026-11-06-anamnese-padrao.sql) ──
+-- (2026-12-08-dados-iniciais.sql, seção 2: 4 modelos; os 3 novos nas clínicas existentes
+-- e o modelo padrão são tratados no fim deste arquivo)
+-- As perguntas de cada modelo (id novo a cada chamada).
+CREATE OR REPLACE FUNCTION public.anamnese_modelo_padrao(p_nome TEXT)
+RETURNS JSONB
+LANGUAGE sql
+SECURITY DEFINER SET search_path = public
+AS $fn$
+  SELECT jsonb_agg(
+           jsonb_strip_nulls(jsonb_build_object(
+             'id', gen_random_uuid()::text, 'text', q.text, 'type', q.type, 'options', q.options
+           )) ORDER BY q.ord)
+  FROM (VALUES
+    ('Anamnese Geral', 1,  'Está em tratamento médico atualmente?',          'yesno',   NULL::jsonb),
+    ('Anamnese Geral', 2,  'Faz uso de algum medicamento? Qual?',            'text',    NULL),
+    ('Anamnese Geral', 3,  'Tem alergia a algum medicamento ou material?',   'yesno',   NULL),
+    ('Anamnese Geral', 4,  'Tem pressão alta?',                              'yesno',   NULL),
+    ('Anamnese Geral', 5,  'Tem diabetes?',                                  'yesno',   NULL),
+    ('Anamnese Geral', 6,  'Tem problema cardíaco?',                         'yesno',   NULL),
+    ('Anamnese Geral', 7,  'Está grávida?',                                  'yesno',   NULL),
+    ('Anamnese Geral', 8,  'Fuma?',                                          'options', '["Não","Sim","Ex-fumante"]'),
+    ('Anamnese Geral', 9,  'Já teve reação à anestesia odontológica?',       'yesno',   NULL),
+    ('Anamnese Geral', 10, 'Com que frequência escova os dentes?',           'options', '["1 vez ao dia","2 vezes ao dia","3 ou mais vezes ao dia"]'),
+    ('Anamnese Geral', 11, 'Qual o motivo da consulta?',                     'text',    NULL),
+
+    ('Anamnese Infantil', 1,  'Nome do responsável',                         'text',    NULL),
+    ('Anamnese Infantil', 2,  'A criança tem algum problema de saúde?',      'yesno',   NULL),
+    ('Anamnese Infantil', 3,  'Toma algum medicamento? Qual?',               'text',    NULL),
+    ('Anamnese Infantil', 4,  'Tem alergia a medicamento ou alimento?',      'yesno',   NULL),
+    ('Anamnese Infantil', 5,  'Já foi ao dentista antes?',                   'yesno',   NULL),
+    ('Anamnese Infantil', 6,  'Usa ou usou chupeta ou mamadeira?',           'options', '["Não","Chupeta","Mamadeira","Ambos"]'),
+    ('Anamnese Infantil', 7,  'Chupa o dedo?',                               'yesno',   NULL),
+    ('Anamnese Infantil', 8,  'Quantas vezes escova os dentes por dia?',     'options', '["1 vez","2 vezes","3 ou mais vezes"]'),
+    ('Anamnese Infantil', 9,  'Alguém ajuda na escovação?',                  'yesno',   NULL),
+    ('Anamnese Infantil', 10, 'Consome doces com frequência?',               'yesno',   NULL),
+    ('Anamnese Infantil', 11, 'Range os dentes à noite?',                    'yesno',   NULL),
+    ('Anamnese Infantil', 12, 'Qual o motivo da consulta?',                  'text',    NULL),
+
+    ('Anamnese Ortodôntica', 1, 'Já usou aparelho ortodôntico?',                     'yesno', NULL),
+    ('Anamnese Ortodôntica', 2, 'Tem dor ou estalo na articulação da mandíbula?',    'yesno', NULL),
+    ('Anamnese Ortodôntica', 3, 'Range ou aperta os dentes?',                        'yesno', NULL),
+    ('Anamnese Ortodôntica', 4, 'Respira pela boca?',                                'yesno', NULL),
+    ('Anamnese Ortodôntica', 5, 'Ronca?',                                            'yesno', NULL),
+    ('Anamnese Ortodôntica', 6, 'Tem hábito de roer unhas ou morder objetos?',       'yesno', NULL),
+    ('Anamnese Ortodôntica', 7, 'Já extraiu algum dente permanente?',                'yesno', NULL),
+    ('Anamnese Ortodôntica', 8, 'Toma algum medicamento? Qual?',                     'text',  NULL),
+    ('Anamnese Ortodôntica', 9, 'O que mais incomoda no seu sorriso?',               'text',  NULL),
+
+    ('Anamnese Cirurgia/Implante', 1,  'Tem pressão alta?',                                                   'yesno',   NULL),
+    ('Anamnese Cirurgia/Implante', 2,  'Tem diabetes? Está controlada?',                                      'options', '["Não","Sim, controlada","Sim, não controlada"]'),
+    ('Anamnese Cirurgia/Implante', 3,  'Tem problema cardíaco?',                                              'yesno',   NULL),
+    ('Anamnese Cirurgia/Implante', 4,  'Usa anticoagulante (ex.: AAS, varfarina)?',                           'yesno',   NULL),
+    ('Anamnese Cirurgia/Implante', 5,  'Usa ou já usou bisfosfonato (remédio para osteoporose)?',             'yesno',   NULL),
+    ('Anamnese Cirurgia/Implante', 6,  'Tem problema de cicatrização ou sangramento?',                        'yesno',   NULL),
+    ('Anamnese Cirurgia/Implante', 7,  'Fuma?',                                                               'options', '["Não","Sim","Ex-fumante"]'),
+    ('Anamnese Cirurgia/Implante', 8,  'Faz radioterapia ou quimioterapia, ou já fez na cabeça/pescoço?',     'yesno',   NULL),
+    ('Anamnese Cirurgia/Implante', 9,  'Tem alergia a medicamento, anestésico ou látex?',                     'yesno',   NULL),
+    ('Anamnese Cirurgia/Implante', 10, 'Está grávida ou amamentando?',                                        'yesno',   NULL),
+    ('Anamnese Cirurgia/Implante', 11, 'Já fez cirurgia odontológica antes? Teve complicação?',               'text',    NULL)
+  ) AS q(modelo, ord, text, type, options)
+  WHERE q.modelo = p_nome;
+$fn$;
+REVOKE ALL ON FUNCTION public.anamnese_modelo_padrao(TEXT) FROM PUBLIC, anon, authenticated;
+
+-- Clínica sem nenhum modelo: cria os 4, a Geral como padrão.
 CREATE OR REPLACE FUNCTION public.seed_anamnesis_template(p_clinic UUID)
 RETURNS VOID
 LANGUAGE plpgsql
@@ -2182,29 +2247,37 @@ BEGIN
     RETURN;
   END IF;
 
-  INSERT INTO anamnesis_templates (clinic_id, name, questions)
-  SELECT p_clinic, 'Anamnese Geral', jsonb_agg(
-           jsonb_strip_nulls(jsonb_build_object(
-             'id', gen_random_uuid()::text, 'text', q.text, 'type', q.type, 'options', q.options
-           )) ORDER BY q.ord)
-  FROM (VALUES
-    (1,  'Está em tratamento médico atualmente?',          'yesno',   NULL::jsonb),
-    (2,  'Faz uso de algum medicamento? Qual?',            'text',    NULL),
-    (3,  'Tem alergia a algum medicamento ou material?',   'yesno',   NULL),
-    (4,  'Tem pressão alta?',                              'yesno',   NULL),
-    (5,  'Tem diabetes?',                                  'yesno',   NULL),
-    (6,  'Tem problema cardíaco?',                         'yesno',   NULL),
-    (7,  'Está grávida?',                                  'yesno',   NULL),
-    (8,  'Fuma?',                                          'options', '["Não","Sim","Ex-fumante"]'),
-    (9,  'Já teve reação à anestesia odontológica?',       'yesno',   NULL),
-    (10, 'Com que frequência escova os dentes?',           'options', '["1 vez ao dia","2 vezes ao dia","3 ou mais vezes ao dia"]'),
-    (11, 'Qual o motivo da consulta?',                     'text',    NULL)
-  ) AS q(ord, text, type, options);
+  INSERT INTO anamnesis_templates (clinic_id, name, questions, is_default)
+  SELECT p_clinic, n.nome, public.anamnese_modelo_padrao(n.nome), (n.ord = 1)
+  FROM (VALUES (1, 'Anamnese Geral'), (2, 'Anamnese Infantil'), (3, 'Anamnese Ortodôntica'),
+               (4, 'Anamnese Cirurgia/Implante')) AS n(ord, nome);
 END;
 $fn$;
-
--- Só o trigger e o SQL Editor chamam; usuários logados não.
 REVOKE ALL ON FUNCTION public.seed_anamnesis_template(UUID) FROM PUBLIC, anon, authenticated;
+
+-- Clínica que já existe: ganha os 3 modelos novos, a menos que já tenha algum deles
+-- (mesmo nome, sem diferenciar maiúsculas e espaços nas pontas). Rodar de novo não traz de
+-- volta o que a clínica apagou enquanto ainda tiver algum dos três.
+CREATE OR REPLACE FUNCTION public.seed_anamnesis_novos_modelos(p_clinic UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public
+AS $fn$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM anamnesis_templates
+    WHERE clinic_id = p_clinic
+      AND lower(btrim(name)) IN ('anamnese infantil', 'anamnese ortodôntica', 'anamnese cirurgia/implante')
+  ) THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO anamnesis_templates (clinic_id, name, questions)
+  SELECT p_clinic, n.nome, public.anamnese_modelo_padrao(n.nome)
+  FROM (VALUES ('Anamnese Infantil'), ('Anamnese Ortodôntica'), ('Anamnese Cirurgia/Implante')) AS n(nome);
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.seed_anamnesis_novos_modelos(UUID) FROM PUBLIC, anon, authenticated;
 
 -- Clínica nova: cria o modelo junto.
 CREATE OR REPLACE FUNCTION public.on_clinic_created_seed_anamnesis()
@@ -7410,5 +7483,28 @@ CREATE TRIGGER clinics_seed_private_procedures
 DO $seed$
 BEGIN
   PERFORM public.seed_private_procedures(c.id) FROM clinics c;
+END
+$seed$;
+
+-- ── 2. Modelos de anamnese ──────────────────────────────────
+-- Clínicas que já existem:
+-- (0) sem nenhum modelo: recebe os 4 (a própria função pula quem já tem);
+-- (a) sem modelo padrão marcado: marca a Geral (pelo nome) ou, sem ela, o modelo mais antigo,
+--     para os 3 novos não passarem à frente da Geral na escolha do padrão;
+-- (b) os 3 modelos novos.
+DO $seed$
+BEGIN
+  PERFORM public.seed_anamnesis_template(c.id) FROM clinics c;
+
+  UPDATE anamnesis_templates t SET is_default = TRUE
+  FROM (
+    SELECT DISTINCT ON (a.clinic_id) a.id
+    FROM anamnesis_templates a
+    WHERE NOT EXISTS (SELECT 1 FROM anamnesis_templates d WHERE d.clinic_id = a.clinic_id AND d.is_default)
+    ORDER BY a.clinic_id, (lower(btrim(a.name)) = 'anamnese geral') DESC, a.created_at, a.id
+  ) x
+  WHERE t.id = x.id;
+
+  PERFORM public.seed_anamnesis_novos_modelos(c.id) FROM clinics c;
 END
 $seed$;
