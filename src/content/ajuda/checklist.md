@@ -20,16 +20,16 @@ Depois disso, cadastre os [Pacientes](#pacientes) e comece a usar a [Agenda](#ag
 
 ## Cartão de primeiros passos
 
-Em clínica nova, o dono vê no topo da [Agenda](#agenda) o cartão **Primeiros passos**, com uma barra de progresso (ex.: 2 de 5). Os itens se marcam sozinhos quando a tarefa é feita; clique no item para ir direto à tela:
+Em clínica nova, o dono vê no topo da [Agenda](#agenda) o cartão **Primeiros passos**, com uma barra de progresso (ex.: 2 de 4). Os itens se marcam sozinhos quando a tarefa é feita; clique no item para ir direto à tela:
 
 - Complete os dados da clínica;
 - Defina os valores da sua tabela particular;
-- Configure os horários de marcação online;
+- Configure os horários de marcação online (opcional);
 - Conecte o WhatsApp (só aparece se o plano da clínica inclui mensagens);
 - Cadastre seu primeiro paciente;
 - Convide sua equipe (opcional: não conta no progresso).
 
-Os horários de atendimento ficam em [Profissionais](#profissionais): abra o profissional e ligue **Aceita marcação online (WhatsApp e portal)**; só então aparece o campo para definir os horários. Se a clínica não quer marcação online, pode dispensar o cartão.
+Os horários de atendimento ficam em [Profissionais](#profissionais): abra o profissional e ligue **Aceita marcação online (WhatsApp e portal)**; só então aparece o campo para definir os horários. Esse passo é opcional: se a clínica não quer marcação online, o cartão conclui sem ele.
 
 Para esconder o cartão, clique em **Dispensar** e confirme em **Esconder**. Ele não volta. Quando todos os itens obrigatórios estiverem prontos, o cartão também some e não volta mais. Só o dono vê o cartão, e só em clínicas novas.
 

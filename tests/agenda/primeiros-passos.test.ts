@@ -31,7 +31,7 @@ describe('montarPassos', () => {
     expect(p.map((x) => [x.chave, x.titulo, x.href, x.opcional])).toEqual([
       ['clinica', 'Complete os dados da clínica', '/configuracoes/clinica', false],
       ['tabela', 'Defina os valores da sua tabela particular', '/configuracoes/tabela-particular', false],
-      ['horario', 'Configure os horários de marcação online', '/configuracoes/profissionais', false],
+      ['horario', 'Configure os horários de marcação online (opcional)', '/configuracoes/profissionais', true],
       ['whatsapp', 'Conecte o WhatsApp', '/configuracoes/mensagens', false],
       ['paciente', 'Cadastre seu primeiro paciente', '/pacientes', false],
       ['equipe', 'Convide sua equipe (opcional)', '/configuracoes/usuarios', true],
@@ -41,13 +41,13 @@ describe('montarPassos', () => {
 
 describe('progresso', () => {
   it('tudo pendente e plano sem WhatsApp', () => {
-    expect(progresso(montarPassos({ ...pendentes, whatsapp: null }))).toEqual({ feitos: 0, total: 4 })
+    expect(progresso(montarPassos({ ...pendentes, whatsapp: null }))).toEqual({ feitos: 0, total: 3 })
   })
   it('opcional não conta', () => {
-    expect(progresso(montarPassos({ ...pendentes, equipe: true })).feitos).toBe(0)
+    expect(progresso(montarPassos({ ...pendentes, equipe: true, horario: true })).feitos).toBe(0)
   })
   it('conta os feitos', () => {
-    expect(progresso(montarPassos({ ...pendentes, clinica: true, paciente: true }))).toEqual({ feitos: 2, total: 5 })
+    expect(progresso(montarPassos({ ...pendentes, clinica: true, paciente: true }))).toEqual({ feitos: 2, total: 4 })
   })
 })
 

@@ -39,6 +39,7 @@ export const CUIDADOS = ler(path.join(REPO, 'supabase/2026-12-08-portal-cuidados
 export const FICHA = ler(path.join(REPO, 'supabase/2026-12-08-portal-ficha.sql'))
 export const AVALIACAO = ler(path.join(REPO, 'supabase/2026-12-08-avaliacao.sql'))
 export const DADOS = ler(path.join(REPO, 'supabase/2026-12-08-dados-iniciais.sql'))
+export const HORARIO_OPCIONAL = ler(path.join(REPO, 'supabase/2026-12-09-primeiros-passos-horario-opcional.sql'))
 export const VOZ =ler(path.join(REPO, 'supabase/2026-12-03-comando-de-voz.sql'))
 export const BLOQUEIOS = ler(path.join(REPO, 'supabase/2026-12-07-bloqueios-agenda.sql'))
 // Colunas de clinics que o usuário pode alterar (lidas do código, sem importar TS).
@@ -2119,7 +2120,14 @@ async function verificarPrimeirosPassos(db, pre, extras) {
   await db.query(`INSERT INTO whatsapp_connections (clinic_id, instance, token, status) VALUES ($1, $2, 't', 'connected')`, [cl5, `inst-${cl5}`])
   confere('WhatsApp conectado, sem equipe: conclui', (await passos(dono5)) === null && (await concluida(cl5)) === true)
 
+  // horário é opcional: os outros obrigatórios feitos, sem horário, conclui
+  const { uid: dono6, clinic: cl6 } = await cadastrar(db, `${pre}-semhora@exemplo.test`, { clinica: 'Clínica sem horário', plano: planoSem })
+  await completar(cl6, false)
+  await db.query(`UPDATE professionals SET working_hours = NULL WHERE clinic_id = $1`, [cl6])
+  confere('sem horário de marcação online, com os outros feitos: conclui', (await passos(dono6)) === null && (await concluida(cl6)) === true)
+
   // horário vazio não conta
+
   const { uid: dono3, clinic: cl3 } = await cadastrar(db, `${pre}-vazio@exemplo.test`, { clinica: 'Clínica horário vazio', plano: planoSem })
   await db.query(`UPDATE professionals SET working_hours = '{}' WHERE clinic_id = $1`, [cl3])
   confere("working_hours '{}' não conta", (await passos(dono3)).horario === false)
@@ -2150,6 +2158,8 @@ await cenario('Primeiros passos (banco novo + arquivo 2x)', async () => {
   const db = await novoBanco(SCHEMA_NOVO)
   await rodar(db, DADOS)
   await rodar(db, DADOS)
+  await rodar(db, HORARIO_OPCIONAL)
+  await rodar(db, HORARIO_OPCIONAL)
   await verificarPrimeirosPassos(db, 'pp-novo')
 })
 
@@ -2160,6 +2170,8 @@ await cenario('Primeiros passos no banco da produção (arquivo 2x, clínica nov
   await rodar(db, DADOS)
   const { clinic: entre } = await cadastrar(db, 'pp-prod-entre@exemplo.test', { clinica: 'Clínica Entre' })
   await rodar(db, DADOS)
+  await rodar(db, HORARIO_OPCIONAL)
+  await rodar(db, HORARIO_OPCIONAL)
   await verificarPrimeirosPassos(db, 'pp-prod', { antes, entre })
 }, { precisaAntigo: true })
 
