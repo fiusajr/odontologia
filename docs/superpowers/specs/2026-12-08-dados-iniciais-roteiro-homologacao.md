@@ -15,7 +15,7 @@ O que o SQL faz (para conferir mais adiante):
 
 ## 0. Antes de começar
 
-- [ ] (Desenvolvedor) Na branch, rodar `npm test`, `npm run test:rls`, `npx tsc --noEmit`, `npm run build` e `npx eslint` nos arquivos alterados pela branch. Sem erro novo em relação à `develop`.
+- [ ] (Desenvolvedor) Na branch, rodar `npm test`, `npm run test:rls`, `npx tsc --noEmit`, `npm run build` e `npx eslint` nos arquivos alterados pela branch. O `tsc` tem erros antigos só sobre PageProps/LayoutProps/RouteContext (tipos gerados do Next), aceitáveis. O lint foi conferido nos arquivos alterados pela branch (0 erro); os 12 erros que existem no projeto estão fora deles.
 - [ ] Uma clínica de teste **antiga** (criada antes do SQL) com usuário Dono.
 - [ ] Um usuário de teste com cargo **Recepcionista** na clínica antiga.
 - [ ] Um e-mail de teste para criar uma clínica **nova** depois do SQL (seção B).
@@ -37,7 +37,13 @@ O que o SQL faz (para conferir mais adiante):
   from clinics c join anamnesis_templates t on t.clinic_id = c.id
   order by c.created_at, t.created_at;
   ```
-  Cada clínica deve ter **exatamente um** modelo com `is_default = true`.
+  Para achar clínicas sem modelo padrão (inclui clínicas sem nenhum modelo):
+  ```sql
+  select c.id, count(t.id) as modelos, count(*) filter (where t.is_default) as padroes
+  from clinics c left join anamnesis_templates t on t.clinic_id = c.id
+  group by c.id having count(*) filter (where t.is_default) <> 1;
+  ```
+  O esperado é **nenhuma linha**. Única exceção aceita: clínica antiga que não tinha nenhum modelo, que termina com os 3 novos e sem padrão (`modelos = 3`, `padroes = 0`).
 - [ ] Conferir o cartão das clínicas que já existiam:
   ```sql
   select id, onboarding_dismissed_at, onboarding_completed_at from clinics order by created_at;
@@ -56,9 +62,9 @@ O que o SQL faz (para conferir mais adiante):
 
 ## C. Tabela particular nos tratamentos e orçamentos
 
-- [ ] Em um paciente de teste, criar um **tratamento particular** escolhendo o procedimento **da tabela** (o seletor lista os nomes da tabela particular). Se o item tem valor, o valor vem preenchido.
-- [ ] Repetir escolhendo um item **sem valor**: o sistema deixa seguir e pede/aceita digitar o valor na hora, sem erro.
-- [ ] Criar um **orçamento particular** pelo mesmo caminho: escolher da tabela, com um item com valor e um sem valor. O orçamento salva e mostra os totais corretos.
+- [ ] Em um paciente de teste, criar um **tratamento particular** escolhendo o procedimento **da tabela** (o seletor é de digitar para buscar: digite parte do nome, até 20 resultados). Se o item tem valor, o valor vem preenchido.
+- [ ] Repetir escolhendo um item **sem valor**: aparece a dica "valor não definido na tabela" e o salvamento é **bloqueado** (esperado). No tratamento: "Informe o valor (o procedimento não tem valor na tabela)." Digitar um valor e salvar: grava.
+- [ ] Criar um **orçamento particular** pelo mesmo caminho: escolher da tabela, com um item com valor e um sem valor. O item sem valor mostra a dica "valor não definido na tabela" e bloqueia o salvamento com "Informe o valor do procedimento N." (N é o número do item). Digitar o valor e salvar: o orçamento grava e mostra os totais corretos.
 - [ ] Um item **desativado** na tabela (seção D) não aparece mais no seletor; tratamentos e orçamentos antigos que o usavam continuam abrindo.
 - [ ] (Opcional) Convênio: o seletor de convênio continua como antes, sem mudança.
 
@@ -66,7 +72,7 @@ O que o SQL faz (para conferir mais adiante):
 
 - [ ] Como Dono, em **Tabela particular**: adicionar um procedimento novo, renomear outro, desativar um terceiro. As três ações gravam e persistem ao recarregar. Não há botão de apagar.
 - [ ] Tentar adicionar um nome que já existe (mesmo trocando maiúsculas/minúsculas ou espaços): aparece erro de nome repetido e nada é gravado.
-- [ ] Entrar como **Recepcionista**: o card **Tabela particular** em Configurações não permite editar (sem acesso, ou só leitura). Se abrir a tela, não há botões de adicionar, renomear ou desativar, e uma tentativa direta pela API devolve erro de permissão.
+- [ ] Entrar como **Recepcionista**: o card **Tabela particular** em Configurações não permite editar (sem acesso, ou só leitura). Se abrir a tela, não há botões de adicionar, renomear ou desativar, e uma tentativa de alterar direto pela API não muda nada (o banco ignora, sem erro).
 - [ ] Como Recepcionista, o seletor de procedimentos em tratamento/orçamento **continua listando** os nomes (leitura liberada para prontuário e orçamentos).
 
 ## E. Dispensar o cartão
@@ -75,12 +81,13 @@ O que o SQL faz (para conferir mais adiante):
 - [ ] Clicar em **Esconder**: o cartão some. Recarregar a agenda: continua escondido.
 - [ ] Banco: `onboarding_dismissed_at` da clínica nova está preenchido.
 - [ ] Como usuário que **não** é Dono da clínica nova (ex.: Recepcionista), o cartão nunca aparece.
-- [ ] (Opcional) Em outra clínica nova, concluir os passos obrigatórios: o cartão some sozinho e `onboarding_completed_at` fica preenchido.
+- [ ] (Opcional) Em outra clínica nova, concluir os passos obrigatórios (dados da clínica, tabela com valor, horário, um paciente e, se o plano tem mensagens, WhatsApp conectado): o cartão some sozinho e `onboarding_completed_at` fica preenchido. **Convide sua equipe** é opcional e não influencia a conclusão.
 
 ## F. Clínicas antigas sem cartão
 
 - [ ] Entrar na clínica **antiga** como Dono: a **Agenda** **não** mostra o cartão Primeiros passos.
 - [ ] A clínica antiga tem a tabela particular com os 47 nomes (se ainda não tinha nenhum procedimento) e os 3 modelos de anamnese novos, sem duplicar os que já tinha. O modelo padrão dela não mudou, se já havia um.
+- [ ] A clínica criada na seção B (se não dispensada nem concluída) **continua mostrando o cartão** depois de rodar o SQL de novo.
 - [ ] Rodar o SQL uma terceira vez e conferir que a clínica antiga **continua sem cartão** (a dispensa só vale na primeira execução, mas não reabre) e que nada foi duplicado nas três consultas da seção A.
 
 ## G. Produção (só com autorização do dono, depois de a homologação passar)
