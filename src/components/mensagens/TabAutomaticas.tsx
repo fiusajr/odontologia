@@ -6,9 +6,10 @@ import { createClient } from '@/lib/supabase/client'
 import { useClinicStore } from '@/store/clinicStore'
 import { DEFAULT_TEMPLATES, TEMPLATE_VARIABLES, findUnknownVariables, renderTemplate } from '@/lib/messaging/templates'
 import type { MessageSetting, MessageType } from '@/lib/messaging/types'
+import { GOOGLE_URL_MAX } from '@/lib/avaliacao/regras'
 import {
-  DEFAULT_TZ, resolveTz, SETTING_META, SETTING_ORDER, buildPreviewContext, configToForm, insertAtCursor, validateConfig, variablesFor,
-  type ConfigForm,
+  DEFAULT_TZ, GOOGLE_AJUDA, GOOGLE_AVISO, resolveTz, SETTING_META, SETTING_ORDER, buildPreviewContext, configToForm, insertAtCursor,
+  validarCartao, variablesFor, type ConfigForm,
 } from './helpers'
 
 type Notice = { kind: 'ok' | 'error'; text: string } | null
@@ -72,7 +73,7 @@ function SettingCard({ setting, clinicName, tz, portalLigado, onSaved, onToggle,
   async function handleSave() {
     setNotice(null)
     if (empty) return
-    const res = validateConfig(type, form)
+    const res = validarCartao(type, template, form)
     if (!res.ok) {
       setNotice({ kind: 'error', text: res.error })
       return
@@ -168,6 +169,21 @@ function SettingCard({ setting, clinicName, tz, portalLigado, onSaved, onToggle,
           </>
         )}
         {type === 'birthday' && <span className="text-tinta-3">Enviado no dia, às 9h</span>}
+        {type === 'review' && (
+          <div className="w-full">
+            <label htmlFor={`cfg-${type}`} className="block font-medium mb-1">Link de avaliação do Google</label>
+            <input id={`cfg-${type}`} type="url" inputMode="url" maxLength={GOOGLE_URL_MAX} placeholder="https://"
+              value={form.googleUrl ?? ''}
+              onChange={(e) => setForm({ ...form, googleUrl: e.target.value })}
+              className="w-full max-w-xl px-3 py-1.5 border border-linha rounded-lg text-sm text-tinta focus:outline-none focus:border-petroleo" />
+            <p className="mt-1 text-xs text-tinta-3">{GOOGLE_AJUDA}</p>
+            {!(setting.config.google_url ?? '').trim() && (
+              <p className="mt-2 text-sm bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-lg px-3 py-2" role="status">
+                {GOOGLE_AVISO}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-4">

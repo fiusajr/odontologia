@@ -11,6 +11,8 @@ describe('rotaSemLogin', () => {
     expect(rotaSemLogin('/auth/confirmar')).toBe(true)
     expect(rotaSemLogin('/p/abc')).toBe(true)
     expect(rotaSemLogin('/p/abc/api/entrar')).toBe(true)
+    expect(rotaSemLogin('/a/abc')).toBe(true)
+    expect(rotaSemLogin('/a/abc/api/nota')).toBe(true)
   })
   it('exige login nas demais', () => {
     expect(rotaSemLogin('/agenda')).toBe(false)
@@ -19,5 +21,7 @@ describe('rotaSemLogin', () => {
     expect(rotaSemLogin('/login')).toBe(false)
     expect(rotaSemLogin('/pacientes')).toBe(false)
     expect(rotaSemLogin('/auth/outra')).toBe(false)
+    expect(rotaSemLogin('/admin')).toBe(false)
+    expect(rotaSemLogin('/a')).toBe(false)
   })
 })

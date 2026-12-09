@@ -6,11 +6,14 @@ import { DEFAULT_TEMPLATES } from '@/lib/messaging/templates'
 const read = (f: string) =>
   readFileSync(path.resolve(__dirname, '../../supabase', f), 'utf8').replace(/\r\n/g, '\n')
 
-describe.each(['2026-11-04-cobranca-asaas.sql', '2026-11-05-funil-orcamentos.sql', '2026-12-04-portal-paciente.sql', '2026-12-08-portal-cuidados.sql', 'schema.sql'])('%s', (file) => {
+describe.each(['2026-11-04-cobranca-asaas.sql', '2026-11-05-funil-orcamentos.sql', '2026-12-04-portal-paciente.sql', '2026-12-08-portal-cuidados.sql', '2026-12-08-avaliacao.sql', 'schema.sql'])('%s', (file) => {
   const sql = read(file)
   const budgetOnly = (t: string) => t.startsWith('budget')
   const entries = Object.entries(DEFAULT_TEMPLATES).filter(([t]) =>
-    file === '2026-11-04-cobranca-asaas.sql'
+    // o modelo review nasceu no SQL de avaliação
+    t === 'review' ? file === '2026-12-08-avaliacao.sql' || file === 'schema.sql'
+    : file === '2026-12-08-avaliacao.sql' ? false
+    : file === '2026-11-04-cobranca-asaas.sql'
       ? !budgetOnly(t) && t !== 'care'
       : file === '2026-11-05-funil-orcamentos.sql'
         ? budgetOnly(t)

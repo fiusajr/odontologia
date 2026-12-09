@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import Link from 'next/link'
+import { ChevronLeft, ChevronRight, Star } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useClinicStore } from '@/store/clinicStore'
 import { mesAnterior, mesDe, rotuloMes } from '@/lib/comissoes/periodo'
@@ -80,7 +81,13 @@ export default function RelatoriosPage() {
 
   return (
     <div className="p-6 space-y-6 max-w-6xl">
-      <h1 className="text-2xl sm:text-[26px] font-semibold text-tinta leading-tight">Visão geral</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl sm:text-[26px] font-semibold text-tinta leading-tight">Visão geral</h1>
+        <Link href="/relatorios/avaliacoes"
+          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-linha bg-white text-sm font-medium text-tinta hover:bg-porcelana">
+          <Star className="w-4 h-4 text-warning" /> Avaliações
+        </Link>
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">

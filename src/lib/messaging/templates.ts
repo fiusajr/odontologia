@@ -2,7 +2,7 @@ import type { MessageType, TemplateContext, PatientRow, AppointmentRow, PaymentR
 import { formatDataCurta, formatHora, formatDataLonga, formatValor } from './time'
 
 export const TEMPLATE_VARIABLES: (keyof TemplateContext)[] = [
-  'paciente', 'paciente_completo', 'data', 'hora', 'profissional', 'clinica', 'valor', 'vencimento', 'link', 'portal',
+  'paciente', 'paciente_completo', 'data', 'hora', 'profissional', 'clinica', 'valor', 'vencimento', 'link', 'portal', 'avaliacao',
 ]
 
 export const DEFAULT_TEMPLATES: Record<MessageType, string> = {
@@ -15,6 +15,7 @@ export const DEFAULT_TEMPLATES: Record<MessageType, string> = {
   budget: 'Olá, {paciente}! Segue seu orçamento da {clinica}, no valor de {valor}. Para ver os detalhes e aprovar: {link}',
   budget_reminder: 'Olá, {paciente}! Seu orçamento na {clinica} ainda está disponível até {vencimento}. Para ver e aprovar: {link}',
   care: 'Olá, {paciente}! Seguem os cuidados após seu procedimento na {clinica}: {portal}',
+  review: 'Olá, {paciente}! Como foi sua consulta na {clinica}? Sua opinião ajuda muito: {avaliacao}',
 }
 
 /** Textos dos envios manuais de cobrança (não são configuráveis). */
@@ -58,8 +59,10 @@ export function buildContext(args: {
   link?: string
   /** Link do portal do paciente. */
   portal?: string
+  /** Link da página de avaliação. */
+  avaliacao?: string
 }): TemplateContext {
-  const { patient, clinicName, tz, appointment, payment, budget, link, portal } = args
+  const { patient, clinicName, tz, appointment, payment, budget, link, portal, avaliacao } = args
   const ctx: TemplateContext = {
     paciente: patient.name.trim().split(/\s+/)[0] ?? '',
     paciente_completo: patient.name.trim(),
@@ -82,5 +85,6 @@ export function buildContext(args: {
   }
   if (link !== undefined) ctx.link = link
   if (portal !== undefined) ctx.portal = portal
+  if (avaliacao !== undefined) ctx.avaliacao = avaliacao
   return ctx
 }
