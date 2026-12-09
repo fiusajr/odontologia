@@ -38,6 +38,7 @@ export const PORTAL = ler(path.join(REPO, 'supabase/2026-12-04-portal-paciente.s
 export const CUIDADOS = ler(path.join(REPO, 'supabase/2026-12-08-portal-cuidados.sql'))
 export const FICHA = ler(path.join(REPO, 'supabase/2026-12-08-portal-ficha.sql'))
 export const AVALIACAO = ler(path.join(REPO, 'supabase/2026-12-08-avaliacao.sql'))
+export const DADOS = ler(path.join(REPO, 'supabase/2026-12-08-dados-iniciais.sql'))
 export const VOZ =ler(path.join(REPO, 'supabase/2026-12-03-comando-de-voz.sql'))
 export const BLOQUEIOS = ler(path.join(REPO, 'supabase/2026-12-07-bloqueios-agenda.sql'))
 // Colunas de clinics que o usuário pode alterar (lidas do código, sem importar TS).
@@ -1930,6 +1931,105 @@ await cenario('Avaliação pós-consulta no banco da produção (antigo + entreg
   await rodar(db, AVALIACAO)
   await rodar(db, AVALIACAO)
   await verificarAvaliacao(db, 'ava-prod', clinic)
+}, { precisaAntigo: true })
+
+// ── Dados iniciais da clínica (tabela particular: private_procedures) ──
+async function verificarDadosIniciais(db, pre, clExistente) {
+  const { uid: donoA, clinic: clA } = await cadastrar(db, `${pre}-a@exemplo.test`, { clinica: 'Clínica A' })
+  const { clinic: clB } = await cadastrar(db, `${pre}-b@exemplo.test`, { clinica: 'Clínica B' })
+  const total = (cl) => valor(db, 'SELECT count(*)::int FROM private_procedures WHERE clinic_id = $1', [cl])
+
+  // clínica criada depois do arquivo: gatilho semeia os 47 nomes, sem valor
+  confere('clínica nova tem 47 procedimentos', (await total(clA)) === 47, await total(clA))
+  confere('todos sem valor e ativos',
+    (await valor(db, 'SELECT count(*)::int FROM private_procedures WHERE clinic_id = $1 AND value IS NULL AND active', [clA])) === 47)
+  confere("lista traz 'Restauração em resina – 1 face' em Dentística",
+    (await valor(db, `SELECT category FROM private_procedures WHERE clinic_id = $1 AND name = 'Restauração em resina – 1 face'`, [clA])) === 'Dentística')
+  if (clExistente) confere('clínica que já existia antes do arquivo também tem 47', (await total(clExistente)) === 47, await total(clExistente))
+
+  // cargos
+  const vinc = async (email, cargo, permissoes) => {
+    const uid = await convidar(db, email)
+    if (permissoes) await db.query(`INSERT INTO clinic_roles (clinic_id, name, permissions) VALUES ($1, $2, $3)`, [clA, cargo, JSON.stringify(permissoes)])
+    await db.query(`INSERT INTO clinic_users (clinic_id, user_id, role_id, name, active) SELECT $1, $2, id, $3, true FROM clinic_roles WHERE clinic_id = $1 AND name = $3`, [clA, uid, cargo])
+    return uid
+  }
+  const recep = await vinc(`${pre}-recep@exemplo.test`, 'Recepcionista')
+  const cfg = await vinc(`${pre}-cfg@exemplo.test`, 'Só configurações', { configuracoes: 'write' })
+  const conta = (uid) => como(db, uid, () => valor(db, 'SELECT count(*)::int FROM private_procedures'))
+
+  // RLS: Dono
+  confere('Dono da A lê os 47 da A e nenhum da B', (await conta(donoA)) === 47 &&
+    (await como(db, donoA, () => valor(db, 'SELECT count(*)::int FROM private_procedures WHERE clinic_id = $1', [clB]))) === 0)
+  await esperaErro('Dono da A não insere na clínica B',
+    como(db, donoA, () => db.query(`INSERT INTO private_procedures (clinic_id, name) VALUES ($1, 'Intruso')`, [clB])), 'row-level security')
+  const apagar = await como(db, donoA, () => db.query('DELETE FROM private_procedures WHERE clinic_id = $1', [clA]))
+  confere('Dono não apaga (sem policy de DELETE)', apagar.affectedRows === 0 && (await total(clA)) === 47, apagar.affectedRows)
+  await esperaErro('nome duplicado (outra caixa e espaços) dá 23505',
+    como(db, donoA, () => db.query(`INSERT INTO private_procedures (clinic_id, name) VALUES ($1, '  restauração em resina – 1 FACE ')`, [clA])), 'duplicate key')
+
+  // RLS: Recepcionista lê, não escreve
+  confere('Recepcionista lê os 47', (await conta(recep)) === 47, await conta(recep))
+  const upRecep = await como(db, recep, () => db.query('UPDATE private_procedures SET value = 10 WHERE clinic_id = $1', [clA]))
+  confere('Recepcionista não altera (0 linhas)', upRecep.affectedRows === 0, upRecep.affectedRows)
+  await esperaErro('Recepcionista não insere',
+    como(db, recep, () => db.query(`INSERT INTO private_procedures (clinic_id, name) VALUES ($1, 'Novo')`, [clA])), 'row-level security')
+
+  // RLS: cargo personalizado com escrita em configuracoes
+  await como(db, cfg, () => db.query(`INSERT INTO private_procedures (clinic_id, name, category, value) VALUES ($1, 'Procedimento novo', 'Outros', 99.5)`, [clA]))
+  const upCfg = await como(db, cfg, () => db.query(`UPDATE private_procedures SET value = 120 WHERE clinic_id = $1 AND name = 'Procedimento novo'`, [clA]))
+  confere('cargo com escrita em configuracoes insere e altera', upCfg.affectedRows === 1 && (await total(clA)) === 48, upCfg.affectedRows)
+  await esperaErro('valor negativo é recusado',
+    como(db, cfg, () => db.query(`UPDATE private_procedures SET value = -1 WHERE clinic_id = $1 AND name = 'Procedimento novo'`, [clA])), 'check constraint')
+
+  // idempotência: arquivo de novo não duplica, não reativa e não recria
+  await db.query(`DELETE FROM private_procedures WHERE clinic_id = $1 AND name = 'Procedimento novo'`, [clA])
+  await rodar(db, DADOS)
+  confere('rodar o arquivo de novo não duplica', (await total(clA)) === 47 && (await total(clB)) === 47)
+  await db.query(`UPDATE private_procedures SET active = false WHERE clinic_id = $1 AND name = 'Frenectomia'`, [clA])
+  await db.query(`DELETE FROM private_procedures WHERE clinic_id = $1 AND name = 'Biópsia'`, [clA])
+  await rodar(db, DADOS)
+  confere('desativado continua desativado e apagado não volta',
+    (await valor(db, `SELECT active FROM private_procedures WHERE clinic_id = $1 AND name = 'Frenectomia'`, [clA])) === false &&
+    (await total(clA)) === 46)
+
+  // funções só do servidor
+  for (const papel of ['anon', 'authenticated']) {
+    await comPapel(db, papel, () => esperaErro(`${papel} não executa seed_private_procedures`,
+      db.query('SELECT public.seed_private_procedures($1)', [clB]), 'permission denied'))
+  }
+}
+
+await cenario('Dados iniciais (banco novo + arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_NOVO)
+  const { clinic } = await cadastrar(db, 'din-novo-pre@exemplo.test', { clinica: 'Clínica Antiga' })
+  await rodar(db, DADOS)
+  await rodar(db, DADOS)
+  await verificarDadosIniciais(db, 'din-novo', clinic)
+})
+
+await cenario('Dados iniciais no banco da produção (antigo + entregas até a avaliação; arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_ANTIGO)
+  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, VOZ, EXCLUIR, DOCS, ETIQUETAS, PORTAL, CUIDADOS, BLOQUEIOS, FICHA, AVALIACAO]) await rodar(db, sql)
+  const { clinic } = await cadastrar(db, 'din-prod-pre@exemplo.test', { clinica: 'Clínica Antiga' })
+  await rodar(db, DADOS)
+  await rodar(db, DADOS)
+  await verificarDadosIniciais(db, 'din-prod', clinic)
+}, { precisaAntigo: true })
+
+await cenario('RLS: banco novo com o arquivo dos dados iniciais 2x', async () => {
+  const db = await novoBanco(SCHEMA_NOVO)
+  await rodar(db, DADOS)
+  await rodar(db, DADOS)
+  await verificarRls(db, 'din-rls-novo', H3)
+})
+
+await cenario('RLS: banco da produção com o arquivo dos dados iniciais 2x', async () => {
+  const db = await novoBanco(SCHEMA_ANTIGO)
+  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, VOZ, EXCLUIR, DOCS, ETIQUETAS, PORTAL, CUIDADOS, BLOQUEIOS, FICHA, AVALIACAO]) await rodar(db, sql)
+  await rodar(db, DADOS)
+  await rodar(db, DADOS)
+  await verificarRls(db, 'din-rls-prod', H3)
 }, { precisaAntigo: true })
 
 console.log(`\n${ok} ok, ${falhas} falha(s)${SCHEMA_ANTIGO === null ? ' (cenários do banco antigo pulados)' : ''}`)
