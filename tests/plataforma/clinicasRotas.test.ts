@@ -24,6 +24,7 @@ import { GET as DETALHE, PATCH } from '@/app/api/admin/clinicas/[id]/route'
 import { POST as ENTRAR } from '@/app/api/admin/clinicas/[id]/entrar/route'
 import { POST as SAIR } from '@/app/api/admin/suporte/sair/route'
 import { AsaasAssinaturaError } from '@/lib/assinatura/asaas'
+import { TEXT_MODELS } from '@/lib/ia/modelos'
 
 const CID = '22222222-2222-4222-8222-222222222222'
 const PID = '11111111-1111-4111-8111-111111111111'
@@ -87,6 +88,9 @@ describe('GET /api/admin/clinicas', () => {
 
 describe('GET /api/admin/clinicas/[id]', () => {
   const clinica = { id: CID, name: 'Clínica Sol', cnpj: '00', phone: '1', address: 'Rua', status: 'cancelada', trial_ends_at: null, manual_suspension: false, cancelled_at: '2026-10-01T00:00:00Z', delete_after: '2026-11-30', created_at: '2026-09-01T00:00:00Z', plan_id: PID, plans: { id: PID, name: 'Básico', max_professionals: null }, billing_document: '529.982.247-25', billing_email: 'cobranca@exemplo.com', billing_method: 'cartao', asaas_subscription_id: 'sub_1', cancel_at: null }
+  const comRpc = (admin: unknown, linhas: unknown[] = []) => {
+    ;(admin as { rpc: unknown }).rpc = async () => ({ data: linhas, error: null })
+  }
   it('monta a ficha: usuários com e-mail, eventos e aApagar', async () => {
     const f = fakeAdmin((q) => {
       if (q.table === 'clinics') return { data: clinica, error: null }
@@ -98,6 +102,7 @@ describe('GET /api/admin/clinicas/[id]', () => {
       ], error: null }
       return { data: null, error: null }
     })
+    comRpc(f.admin)
     ;(f.admin as unknown as { auth: unknown }).auth = { admin: { getUserById: async () => ({ data: { user: { email: 'ana@exemplo.com' } }, error: null }) } }
     estado.admin = f.admin
     const r = await DETALHE(req('http://x'), ctx(CID))
@@ -123,6 +128,7 @@ describe('GET /api/admin/clinicas/[id]', () => {
       ], error: null }
       return { data: [], error: null }
     })
+    comRpc(f.admin)
     estado.admin = f.admin
     const texto = await (await DETALHE(req('http://x'), ctx(CID))).text()
     expect(texto).not.toContain('529.982.247-25')
@@ -145,12 +151,33 @@ describe('GET /api/admin/clinicas/[id]', () => {
     expect(sp.calls).toContainEqual(['limit', 12])
   })
   it('ficha sem documento nem assinatura', async () => {
-    estado.admin = fakeAdmin((q) => {
+    const g = fakeAdmin((q) => {
       if (q.table === 'clinics') return { data: { ...clinica, billing_document: null, billing_email: null, billing_method: null, asaas_subscription_id: null, cancel_at: '2026-12-20' }, error: null }
       return { data: [], error: null }
-    }).admin
+    })
+    comRpc(g.admin)
+    estado.admin = g.admin
     const j = await (await DETALHE(req('http://x'), ctx(CID))).json()
     expect(j.cobranca).toEqual({ forma: null, emailCobranca: null, documentoFinal: null, temAssinatura: false, cancelaEm: '2026-12-20', cobrancas: [] })
+  })
+  it('ficha traz a IA do mês: franquia, uso, percentual e chave própria', async () => {
+    // 1.000.000 tokens de entrada no modelo econômico; o custo exato vem de custoCentavos (testado à parte).
+    const f = fakeAdmin((q) => {
+      if (q.table === 'clinics') return { data: { ...clinica, plans: { id: PID, name: 'Básico', ai_allowance_cents: 3000 } }, error: null }
+      if (q.table === 'ai_connections') return { data: { api_key: null }, error: null }
+      return { data: [], error: null }
+    })
+    comRpc(f.admin, [{ model: TEXT_MODELS.economico, audio_seconds: 0, input_tokens: 1_000_000, output_tokens: 0 }])
+    estado.admin = f.admin
+    const j = await (await DETALHE(req('http://x'), ctx(CID))).json()
+    expect(j.ia.franquiaCentavos).toBe(3000)
+    expect(j.ia.usadoCentavos).toBeGreaterThan(0)
+    expect(j.ia.percentual).toBe(Math.min(110, Math.floor((j.ia.usadoCentavos * 100) / 3000)))
+    expect(j.ia.chavePropria).toBe(false)
+    const g = fakeAdmin((q) => (q.table === 'ai_connections' ? { data: { api_key: 'enc:x' }, error: null } : { data: q.table === 'clinics' ? clinica : [], error: null }))
+    comRpc(g.admin)
+    estado.admin = g.admin
+    expect((await (await DETALHE(req('http://x'), ctx(CID))).json()).ia.chavePropria).toBe(true)
   })
   it('404 e 422', async () => {
     estado.admin = fakeAdmin(() => ({ data: null, error: null })).admin

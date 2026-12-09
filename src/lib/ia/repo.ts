@@ -13,7 +13,7 @@ function check(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
 }
 
-async function lerFranquiaCentavos(admin: SupabaseClient, clinicId: string): Promise<number> {
+export async function lerFranquiaCentavos(admin: SupabaseClient, clinicId: string): Promise<number> {
   const { data, error } = await admin
     .from('clinics')
     .select('plans(ai_allowance_cents)')
@@ -24,7 +24,7 @@ async function lerFranquiaCentavos(admin: SupabaseClient, clinicId: string): Pro
   return Number(plano?.ai_allowance_cents ?? 0)
 }
 
-async function lerConsumoPlataforma(admin: SupabaseClient, clinicId: string, desdeIso: string): Promise<ConsumoModelo[]> {
+export async function lerConsumoPlataforma(admin: SupabaseClient, clinicId: string, desdeIso: string): Promise<ConsumoModelo[]> {
   const { data, error } = await admin.rpc('ia_consumo_plataforma', { p_clinic_id: clinicId, p_desde: desdeIso })
   check(error)
   return ((data ?? []) as { model: string; audio_seconds: number | string; input_tokens: number | string; output_tokens: number | string }[]).map(

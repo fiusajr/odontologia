@@ -5,16 +5,22 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { linkSeguro, type FormaPagamento } from '@/lib/assinatura/regras'
 import { clinicaBloqueada, hojeSaoPaulo, type Situacao } from './situacao'
 import type { PlanoInput } from './planos'
+import { custoCentavos, cotacaoDolar, percentualUsado } from '@/lib/ia/franquia'
+import { monthStartIso } from '@/lib/ia/uso'
+import { lerFranquiaCentavos, lerConsumoPlataforma } from '@/lib/ia/repo'
 
 function falha(contexto: string, error: { message: string } | null): void {
   if (error) throw new Error(`${contexto}: ${error.message}`)
 }
+
+export type IaFicha = { franquiaCentavos: number; usadoCentavos: number; percentual: number; chavePropria: boolean }
 
 export type PlanoLinha = {
   id: string
   name: string
   description: string | null
   price_cents: number
+  ai_allowance_cents: number
   max_professionals: number | null
   trial_days: number
   modules: string[]
@@ -79,11 +85,12 @@ export type EstadoClinica = {
   plans: { name: string } | null
 }
 
-function colunasDoPlano(p: Partial<PlanoInput>): Record<string, unknown> {
+export function colunasDoPlano(p: Partial<PlanoInput>): Record<string, unknown> {
   return {
     ...(p.nome !== undefined && { name: p.nome }),
     ...(p.descricao !== undefined && { description: p.descricao }),
     ...(p.precoCentavos !== undefined && { price_cents: p.precoCentavos }),
+    ...(p.franquiaIaCentavos !== undefined && { ai_allowance_cents: p.franquiaIaCentavos }),
     ...(p.maxProfissionais !== undefined && { max_professionals: p.maxProfissionais }),
     ...(p.diasTeste !== undefined && { trial_days: p.diasTeste }),
     ...(p.modulos !== undefined && { modules: p.modulos }),
@@ -99,7 +106,7 @@ export function createClinicasRepo(admin: SupabaseClient) {
     async planos(): Promise<(PlanoLinha & { clinicas: number })[]> {
       const { data, error } = await admin
         .from('plans')
-        .select('id, name, description, price_cents, max_professionals, trial_days, modules, public, active, sort_order')
+        .select('id, name, description, price_cents, ai_allowance_cents, max_professionals, trial_days, modules, public, active, sort_order')
         .order('sort_order')
         .order('name')
       falha('planos', error)
@@ -222,6 +229,16 @@ export function createClinicasRepo(admin: SupabaseClient) {
           link: linkSeguro(p.invoice_url),
         })),
       }
+      const { data: conexao, error: e5 } = await admin.from('ai_connections').select('api_key').eq('clinic_id', id).maybeSingle()
+      falha('ficha/ia', e5)
+      const franquiaCentavos = await lerFranquiaCentavos(admin, id)
+      const usadoCentavos = custoCentavos(await lerConsumoPlataforma(admin, id, monthStartIso(agora)), cotacaoDolar())
+      const ia: IaFicha = {
+        franquiaCentavos,
+        usadoCentavos,
+        percentual: percentualUsado(usadoCentavos, franquiaCentavos),
+        chavePropria: !!(conexao as { api_key: string | null } | null)?.api_key,
+      }
       const usuarios = await Promise.all(
         ((us ?? []) as unknown as { user_id: string; name: string | null; active: boolean; clinic_roles: { name: string } | null }[]).map(
           async (u) => {
@@ -248,6 +265,7 @@ export function createClinicasRepo(admin: SupabaseClient) {
         },
         usuarios,
         cobranca,
+        ia,
         eventos: ((ev ?? []) as { created_at: string; tipo: string; quem_nome: string | null; detalhe: unknown }[]).map((e) => ({
           quando: e.created_at,
           tipo: e.tipo,
