@@ -37,7 +37,8 @@ export const ETIQUETAS = ler(path.join(REPO, 'supabase/2026-12-04-etiquetas-cons
 export const PORTAL = ler(path.join(REPO, 'supabase/2026-12-04-portal-paciente.sql'))
 export const CUIDADOS = ler(path.join(REPO, 'supabase/2026-12-08-portal-cuidados.sql'))
 export const FICHA = ler(path.join(REPO, 'supabase/2026-12-08-portal-ficha.sql'))
-export const VOZ = ler(path.join(REPO, 'supabase/2026-12-03-comando-de-voz.sql'))
+export const AVALIACAO = ler(path.join(REPO, 'supabase/2026-12-08-avaliacao.sql'))
+export const VOZ =ler(path.join(REPO, 'supabase/2026-12-03-comando-de-voz.sql'))
 export const BLOQUEIOS = ler(path.join(REPO, 'supabase/2026-12-07-bloqueios-agenda.sql'))
 // Colunas de clinics que o usuário pode alterar (lidas do código, sem importar TS).
 export const COLUNAS_EDITAVEIS = (() => {
@@ -1547,6 +1548,8 @@ await cenario('Portal: cuidados (banco novo + arquivo 2x)', async () => {
   const { uid: donoA, clinic: clA } = await cadastrar(db, 'cui-dono-a@exemplo.test', { clinica: 'Clínica A' })
   await rodar(db, PORTAL)
   const { clinic: clB } = await cadastrar(db, 'cui-dono-b@exemplo.test', { clinica: 'Clínica B' })
+  // O schema novo já traz o tipo 'review'; o arquivo dos cuidados (anterior) recria o CHECK sem ele.
+  await db.exec("DELETE FROM message_settings WHERE type = 'review'")
   await rodar(db, CUIDADOS)
   await rodar(db, CUIDADOS)
 
@@ -1842,6 +1845,91 @@ await cenario('Portal: ficha de saúde no banco da produção (antigo + entregas
   await rodar(db, FICHA)
   await rodar(db, FICHA)
   await verificarFicha(db, 'fic-prod')
+}, { precisaAntigo: true })
+
+// ── Avaliação pós-consulta (appointment_reviews e mensagem 'review') ──
+async function verificarAvaliacao(db, pre, clExistente) {
+  const MODELO = 'Olá, {paciente}! Como foi sua consulta na {clinica}? Sua opinião ajuda muito: {avaliacao}'
+  const tk = (n) => String(n).padStart(43, 'T')
+  const tkb = (n) => String(n).padStart(43, 'U')
+  const { clinic: clA } = await cadastrar(db, `${pre}-a@exemplo.test`, { clinica: 'Clínica A' })
+  const pac = await valor(db, `INSERT INTO patients (clinic_id, name, phone) VALUES ($1, 'Paciente Aval', '11900000000') RETURNING id`, [clA])
+  const prof = await valor(db, `INSERT INTO professionals (clinic_id, name) VALUES ($1, 'Dra. Aval') RETURNING id`, [clA])
+  const consulta = () => valor(db, `INSERT INTO appointments (clinic_id, patient_id, professional_id, start_time, end_time) VALUES ($1, $2, $3, now(), now() + interval '1 hour') RETURNING id`, [clA, pac, prof])
+  const ins = (extra = {}) => {
+    const c = { dedupe_key: 'k1', token: tk(1), ...extra }
+    const cols = Object.keys(c)
+    return db.query(
+      `INSERT INTO appointment_reviews (clinic_id, patient_id, appointment_date, expires_at, ${cols.join(', ')}) VALUES ($1, $2, CURRENT_DATE, now() + interval '30 days', ${cols.map((_, i) => '$' + (i + 3)).join(', ')})`,
+      [clA, pac, ...cols.map((k) => c[k])])
+  }
+
+  // anon e authenticated não leem nem gravam
+  for (const papel of ['anon', 'authenticated']) {
+    await comPapel(db, papel, async () => {
+      await esperaErro(`${papel} não lê appointment_reviews`, db.query('SELECT 1 FROM appointment_reviews'), 'permission denied')
+      await esperaErro(`${papel} não grava appointment_reviews`, ins({ dedupe_key: 'x', token: tk(99) }), 'permission denied')
+    })
+  }
+
+  // service role insere
+  await comPapel(db, 'service_role', () => ins())
+  confere('service_role insere avaliação', (await valor(db, 'SELECT count(*)::int FROM appointment_reviews')) === 1)
+
+  await esperaErro('dedupe_key repetido na mesma clínica falha', ins({ token: tk(2) }), 'duplicate key')
+  await esperaErro('token repetido falha', ins({ dedupe_key: 'k2' }), 'duplicate key')
+  await esperaErro('token com formato errado falha', ins({ dedupe_key: 'k3', token: 'curto' }), 'check constraint')
+  await esperaErro('rating = 6 falha', ins({ dedupe_key: 'k4', token: tk(4), rating: 6, answered_at: new Date().toISOString() }), 'check constraint')
+  await esperaErro('rating sem answered_at falha', ins({ dedupe_key: 'k5', token: tk(5), rating: 5 }), 'check constraint')
+  await ins({ dedupe_key: 'k6', token: tk(6), rating: 5, answered_at: new Date().toISOString() })
+  confere('rating com answered_at é aceito', true)
+
+  // apagar a consulta mantém a linha com appointment_id nulo
+  const ap = await consulta()
+  await ins({ dedupe_key: 'k7', token: tk(7), appointment_id: ap })
+  await db.query('DELETE FROM appointments WHERE id = $1', [ap])
+  const r7 = await um(db, `SELECT appointment_id FROM appointment_reviews WHERE dedupe_key = 'k7'`)
+  confere('apagar a consulta deixa appointment_id nulo e mantém a linha', r7 && r7.appointment_id === null, r7)
+
+  // mesma dedupe_key em outra clínica é permitida
+  const { clinic: clB } = await cadastrar(db, `${pre}-b@exemplo.test`, { clinica: 'Clínica B' })
+  const pacB = await valor(db, `INSERT INTO patients (clinic_id, name) VALUES ($1, 'Paciente B') RETURNING id`, [clB])
+  await db.query(`INSERT INTO appointment_reviews (clinic_id, patient_id, appointment_date, expires_at, dedupe_key, token) VALUES ($1, $2, CURRENT_DATE, now(), 'k1', $3)`, [clB, pacB, tkb(1)])
+  confere('mesma dedupe_key em outra clínica é aceita', true)
+
+  // modelos e tipos de mensagem
+  const sem = await valor(db, `SELECT count(*)::int FROM clinics c WHERE NOT EXISTS (SELECT 1 FROM message_settings m WHERE m.clinic_id = c.id AND m.type = 'review' AND m.enabled = false)`)
+  confere("toda clínica tem a linha 'review' desligada", sem === 0, sem)
+  const m = await um(db, `SELECT template FROM message_settings WHERE clinic_id = $1 AND type = 'review'`, [clA])
+  confere('clínica nova recebe o modelo review padrão', m?.template === MODELO, m)
+  confere('clínica nova continua recebendo os guias de cuidados',
+    (await valor(db, 'SELECT count(*)::int FROM care_guides WHERE clinic_id = $1', [clA])) === 3)
+  if (clExistente) {
+    const e = await um(db, `SELECT enabled, template FROM message_settings WHERE clinic_id = $1 AND type = 'review'`, [clExistente])
+    confere('clínica que já existia recebeu o modelo review desligado', e && e.enabled === false && e.template === MODELO, e)
+  }
+  await db.query(`DELETE FROM message_settings WHERE clinic_id = $1 AND type = 'review'`, [clB])
+  await db.query(`INSERT INTO message_settings (clinic_id, type, enabled, template) VALUES ($1, 'review', false, 'x')`, [clB])
+  confere("message_settings aceita type = 'review'", true)
+  await db.query(`INSERT INTO messages (clinic_id, patient_id, type, direction, phone, body, status) VALUES ($1, $2, 'review', 'out', '11900000000', 'x', 'queued')`, [clA, pac])
+  confere("messages aceita type = 'review'", true)
+}
+
+await cenario('Avaliação pós-consulta (banco novo + arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_NOVO)
+  const { clinic } = await cadastrar(db, 'ava-novo-pre@exemplo.test', { clinica: 'Clínica Antiga' })
+  await rodar(db, AVALIACAO)
+  await rodar(db, AVALIACAO)
+  await verificarAvaliacao(db, 'ava-novo', clinic)
+})
+
+await cenario('Avaliação pós-consulta no banco da produção (antigo + entregas até a ficha; arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_ANTIGO)
+  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, VOZ, EXCLUIR, DOCS, ETIQUETAS, PORTAL, CUIDADOS, FICHA]) await rodar(db, sql)
+  const { clinic } = await cadastrar(db, 'ava-prod-pre@exemplo.test', { clinica: 'Clínica Antiga' })
+  await rodar(db, AVALIACAO)
+  await rodar(db, AVALIACAO)
+  await verificarAvaliacao(db, 'ava-prod', clinic)
 }, { precisaAntigo: true })
 
 console.log(`\n${ok} ok, ${falhas} falha(s)${SCHEMA_ANTIGO === null ? ' (cenários do banco antigo pulados)' : ''}`)

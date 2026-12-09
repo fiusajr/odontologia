@@ -1,4 +1,4 @@
-export type MessageType = 'confirmation' | 'reminder' | 'recall' | 'birthday' | 'charge' | 'payment_due' | 'budget' | 'budget_reminder' | 'care'
+export type MessageType = 'confirmation' | 'reminder' | 'recall' | 'birthday' | 'charge' | 'payment_due' | 'budget' | 'budget_reminder' | 'care' | 'review'
 export type MessageKind = MessageType | 'manual' | 'auto_reply' | 'incoming' | 'agent' | 'human'
 export type MessageStatus = 'queued' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'received'
 
@@ -13,7 +13,7 @@ export interface MessageSetting {
   type: MessageType
   enabled: boolean
   template: string
-  config: { offset_hours?: number; offset_months?: number; offset_days?: number[] }
+  config: { offset_hours?: number; offset_months?: number; offset_days?: number[]; google_url?: string }
 }
 
 export interface PatientRow {
@@ -79,4 +79,6 @@ export interface TemplateContext {
   vencimento?: string
   link?: string
   portal?: string
+  /** Link da página de avaliação (só no pedido de avaliação). */
+  avaliacao?: string
 }

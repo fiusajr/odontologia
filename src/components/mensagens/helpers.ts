@@ -1,5 +1,6 @@
 import { buildContext } from '@/lib/messaging/templates'
 import { todayYmd, zonedDateTime } from '@/lib/messaging/time'
+import { googleUrlValida, modeloValido } from '@/lib/avaliacao/regras'
 import type { MessageKind, MessageSetting, MessageStatus, MessageType, TemplateContext } from '@/lib/messaging/types'
 
 export const DEFAULT_TZ = 'America/Sao_Paulo'
@@ -8,6 +9,7 @@ export const PAGE_SIZE = 50
 /** Variáveis que o editor oferece como atalho para cada tipo. */
 export function variablesFor(type: MessageType, all: readonly string[]): string[] {
   return all.filter((v) => {
+    if (v === 'avaliacao') return type === 'review'
     if (v === 'portal') return type === 'confirmation' || type === 'reminder' || type === 'care'
     return v !== 'link' || type === 'charge' || type === 'payment_due' || type === 'budget' || type === 'budget_reminder' || type === 'care'
   })
@@ -24,7 +26,7 @@ export function resolveTz(tz: unknown): string {
   }
 }
 
-export const SETTING_ORDER: MessageType[] = ['confirmation', 'reminder', 'recall', 'birthday', 'charge', 'payment_due', 'budget_reminder', 'budget', 'care']
+export const SETTING_ORDER: MessageType[] = ['confirmation', 'reminder', 'recall', 'birthday', 'charge', 'payment_due', 'budget_reminder', 'budget', 'care', 'review']
 
 export const SETTING_META: Record<MessageType, { title: string; description: string }> = {
   confirmation: { title: 'Confirmação de consulta', description: 'Pede ao paciente que confirme ou desmarque a consulta antes do horário.' },
@@ -36,6 +38,7 @@ export const SETTING_META: Record<MessageType, { title: string; description: str
   budget: { title: 'Envio de orçamento', description: 'Texto da mensagem com o link do orçamento.' },
   budget_reminder: { title: 'Lembrete de orçamento', description: 'Avisa o paciente que o orçamento ainda está disponível.' },
   care: { title: 'Cuidados após o procedimento', description: 'Mensagem com o link do portal quando a clínica envia os cuidados.' },
+  review: { title: 'Avaliação após a consulta', description: 'No dia seguinte à consulta concluída, pede uma nota de 1 a 5. No máximo uma vez a cada 3 meses por paciente.' },
 }
 
 export const KIND_LABELS: Record<MessageKind, string> = {
@@ -48,6 +51,7 @@ export const KIND_LABELS: Record<MessageKind, string> = {
   budget: 'Orçamento',
   budget_reminder: 'Lembrete de orçamento',
   care: 'Cuidados',
+  review: 'Avaliação',
   manual: 'Manual',
   auto_reply: 'Resposta automática',
   incoming: 'Recebida',
@@ -109,7 +113,13 @@ export function formatWhatsAppPhone(raw: string | null | undefined): string {
 export interface ConfigForm {
   offset: string // horas / meses (confirmation, reminder, recall)
   days: string[] // charge: dois campos
+  googleUrl?: string // review: link de avaliação do Google
 }
+
+export const GOOGLE_AJUDA = "No Perfil da Empresa no Google, toque em 'Pedir avaliações' e copie o link."
+export const GOOGLE_AVISO = 'Cole o link do Google para convidar os pacientes a avaliar a clínica.'
+export const GOOGLE_ERRO = 'Use um link que comece com https://'
+export const MODELO_SEM_AVALIACAO = 'O modelo precisa ter {avaliacao}.'
 
 export type ConfigResult =
   | { ok: true; config: MessageSetting['config'] }
@@ -157,6 +167,11 @@ export function validateConfig(type: MessageType, form: ConfigForm): ConfigResul
     case 'budget':
     case 'care':
       return { ok: true, config: {} }
+    case 'review': {
+      const url = (form.googleUrl ?? '').trim()
+      if (url === '') return { ok: true, config: {} }
+      return googleUrlValida(url) ? { ok: true, config: { google_url: url } } : { ok: false, error: GOOGLE_ERRO }
+    }
     case 'budget_reminder': {
       const nums = form.days.map((d) => parseIntInRange(d, 1, 60))
       if (nums.length === 0 || nums.some((n) => n === null)) {
@@ -165,6 +180,12 @@ export function validateConfig(type: MessageType, form: ConfigForm): ConfigResul
       return { ok: true, config: { offset_days: [...new Set(nums as number[])].sort((a, b) => a - b) } }
     }
   }
+}
+
+/** Validação do cartão ao salvar: o modelo de `review` precisa de {avaliacao}; depois, a config. */
+export function validarCartao(type: MessageType, template: string, form: ConfigForm): ConfigResult {
+  if (type === 'review' && !modeloValido(template)) return { ok: false, error: MODELO_SEM_AVALIACAO }
+  return validateConfig(type, form)
 }
 
 /** Valores iniciais dos campos do formulário a partir da config salva. */
@@ -183,6 +204,7 @@ export function configToForm(type: MessageType, config: MessageSetting['config']
   }
   if (type === 'confirmation') return { offset: String(config.offset_hours ?? 24), days: [] }
   if (type === 'reminder') return { offset: String(config.offset_hours ?? 2), days: [] }
+  if (type === 'review') return { offset: '', days: [], googleUrl: typeof config.google_url === 'string' ? config.google_url : '' }
   return { offset: '', days: [] }
 }
 
@@ -201,6 +223,7 @@ export function buildPreviewContext(clinicName: string, tz: string = DEFAULT_TZ,
     tz,
     appointment: { id: 'preview', patient_id: 'preview', professional_name: 'Dra. Ana Ferreira', start_time: start.toISOString(), status: 'scheduled' },
     portal: 'https://exemplo.com.br/p/abc123',
+    avaliacao: 'https://exemplo/a/abc123',
     payment: { id: 'preview', patient_id: 'preview', amount: 150, due_date: addDaysYmd(today, -3), status: 'pending', invoice_url: 'https://pagamento.exemplo/abc123', provider_state: 'active' },
   })
 }
