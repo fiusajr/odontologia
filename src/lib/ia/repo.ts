@@ -4,6 +4,9 @@ import type { AiDeps } from './conexao'
 import { makeAiClient, type AiClientOptions } from './openai'
 import type { UsageRow } from './uso'
 import { fetchAllPages } from '@/lib/payments/repo'
+import { enviarEmail } from '@/lib/email/resend'
+import type { AvisosDeps } from './avisos'
+import { cotacaoDolar } from './franquia'
 
 function check(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
@@ -63,5 +66,74 @@ export async function recordUsage(
     if (error) console.error('[ia/uso] falha ao registrar uso:', error.message)
   } catch (e) {
     console.error('[ia/uso] falha ao registrar uso:', (e as Error).message)
+  }
+}
+
+/** Dependências do aviso de marcos da franquia (e-mail ao Dono). */
+export function createAvisosDeps(admin: SupabaseClient): AvisosDeps {
+  return {
+    cotacao: cotacaoDolar(),
+    appUrl: process.env.APP_URL ?? '',
+    async franquiaCentavos(clinicId) {
+      const { data, error } = await admin
+        .from('clinics')
+        .select('plans(ai_allowance_cents)')
+        .eq('id', clinicId)
+        .maybeSingle()
+      check(error)
+      const plano = (data as unknown as { plans: { ai_allowance_cents: number | null } | null } | null)?.plans
+      return Number(plano?.ai_allowance_cents ?? 0)
+    },
+    async consumo(clinicId, desdeIso) {
+      const { data, error } = await admin.rpc('ia_consumo_plataforma', { p_clinic_id: clinicId, p_desde: desdeIso })
+      check(error)
+      return ((data ?? []) as { model: string; audio_seconds: number | string; input_tokens: number | string; output_tokens: number | string }[]).map(
+        (l) => ({
+          model: l.model,
+          audio_seconds: Number(l.audio_seconds),
+          input_tokens: Number(l.input_tokens),
+          output_tokens: Number(l.output_tokens),
+        }),
+      )
+    },
+    async reservarAviso(clinicId, mes, marco) {
+      const { data, error } = await admin
+        .from('ai_quota_notices')
+        .upsert({ clinic_id: clinicId, month: mes, milestone: marco }, { onConflict: 'clinic_id,month,milestone', ignoreDuplicates: true })
+        .select()
+      check(error)
+      return (data ?? []).length > 0
+    },
+    async liberarAviso(clinicId, mes, marco) {
+      const { error } = await admin
+        .from('ai_quota_notices')
+        .delete()
+        .eq('clinic_id', clinicId)
+        .eq('month', mes)
+        .eq('milestone', marco)
+      check(error)
+    },
+    async destinatarios(clinicId) {
+      const { data: clinica, error: e1 } = await admin.from('clinics').select('name').eq('id', clinicId).maybeSingle()
+      check(e1)
+      const { data, error } = await admin
+        .from('clinic_users')
+        // Duas FKs ligam clinic_users a clinic_roles: nomear a de role_id.
+        .select('user_id, clinic_roles!clinic_users_role_id_fkey(is_owner)')
+        .eq('clinic_id', clinicId)
+        .eq('active', true)
+      check(error)
+      const donos = ((data ?? []) as unknown as { user_id: string; clinic_roles: { is_owner: boolean } | null }[]).filter(
+        (u) => u.clinic_roles?.is_owner === true,
+      )
+      const emails: string[] = []
+      for (const d of donos) {
+        const r = await admin.auth.admin.getUserById(d.user_id)
+        const email = r.data?.user?.email
+        if (email) emails.push(email)
+      }
+      return { clinica: (clinica as { name: string } | null)?.name ?? '', emails }
+    },
+    enviar: (msg) => enviarEmail(msg),
   }
 }
