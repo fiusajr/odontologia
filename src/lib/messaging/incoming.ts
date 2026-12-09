@@ -499,11 +499,19 @@ export function createSupabaseIncomingDeps(admin: SupabaseClient = createAdminCl
           console.error('[webhook] falha ao registrar uso:', e instanceof Error ? e.name : 'erro')
         }
       }
+      let file: File
       try {
         const { bytes, mimetype } = await getProvider().getAudio(instance, token, media)
         const type = mimetype.split(';')[0].trim() || 'audio/ogg'
         const ext = type.includes('mp4') || type.includes('m4a') ? 'm4a' : type.includes('mpeg') ? 'mp3' : type.includes('webm') ? 'webm' : 'ogg'
-        const text = await ai.client.transcribe(new File([bytes as BlobPart], `audio.${ext}`, { type }))
+        file = new File([bytes as BlobPart], `audio.${ext}`, { type })
+      } catch (err) {
+        // A OpenAI não foi chamada: não há uso a registrar.
+        console.error('[webhook] falha ao baixar o áudio:', err instanceof Error ? err.message : 'erro')
+        return { ok: false, reason: 'failed' }
+      }
+      try {
+        const text = await ai.client.transcribe(file)
         await record(true)
         return { ok: true, text }
       } catch (err) {

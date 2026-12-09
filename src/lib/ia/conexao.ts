@@ -1,5 +1,5 @@
 import type { AiTier } from '@/types'
-import { AiError, aiErrorResponse } from './erros'
+import { AiError, respostaErroIa } from './erros'
 import { TEXT_MODELS } from './modelos'
 import type { AiClient } from './openai'
 import {
@@ -51,7 +51,7 @@ export async function saveAiConnection(
     } catch (e) {
       const kind = e instanceof AiError ? e.kind : 'unavailable'
       if (kind === 'invalid_key') return { ok: false, status: 422, error: 'Chave inválida' }
-      const r = aiErrorResponse(kind)
+      const r = respostaErroIa(kind, 'propria')
       return { ok: false, status: r.status, error: r.error }
     }
     apiKey = newKey
@@ -115,7 +115,8 @@ export async function getAiView(clinicId: string, deps: AiDeps, now: Date) {
     chavePropria,
     last4: chavePropria ? (stored?.api_key_last4 ?? null) : null,
     modelTier: stored?.model_tier ?? 'economico',
-    usoMes: summarizeUsage(rows),
+    // Custo em US$ só da chave própria: o da IA do plano nunca aparece para a clínica.
+    usoMes: { ...summarizeUsage(rows), estimatedUsd: chavePropria ? summarizeUsage(rows.filter((r) => r.fonte === 'propria')).estimatedUsd : 0 },
     vozComando: stored?.voice_commands ?? false,
     franquia,
   }

@@ -4,16 +4,16 @@ import { summarizeUsage, monthStartIso, type UsageRow } from '@/lib/ia/uso'
 describe('summarizeUsage', () => {
   it('soma minutos e custo', () => {
     const rows: UsageRow[] = [
-      { kind: 'transcricao', model: 'gpt-transcribe', audio_seconds: 120, input_tokens: null, output_tokens: null, ok: true },
-      { kind: 'evolucao', model: 'gpt-6-luna', audio_seconds: null, input_tokens: 4000, output_tokens: 1500, ok: true },
+      { kind: 'transcricao', model: 'gpt-transcribe', audio_seconds: 120, input_tokens: null, output_tokens: null, ok: true, fonte: 'propria' },
+      { kind: 'evolucao', model: 'gpt-6-luna', audio_seconds: null, input_tokens: 4000, output_tokens: 1500, ok: true, fonte: 'propria' },
     ]
     expect(summarizeUsage(rows)).toEqual({ audioMinutes: 2, transcricoes: 1, evolucoes: 1, anamneses: 0, agente: 0, transcricoesWhatsapp: 0, comandos: 0, estimatedUsd: 0.01 })
   })
 
   it('linhas com falha não entram na contagem, mas entram no custo', () => {
     const rows: UsageRow[] = [
-      { kind: 'anamnese', model: 'gpt-6.1-terra', audio_seconds: null, input_tokens: 1_000_000, output_tokens: 0, ok: false },
-      { kind: 'anamnese', model: 'modelo-desconhecido', audio_seconds: null, input_tokens: 5000, output_tokens: 5000, ok: true },
+      { kind: 'anamnese', model: 'gpt-6.1-terra', audio_seconds: null, input_tokens: 1_000_000, output_tokens: 0, ok: false, fonte: 'propria' },
+      { kind: 'anamnese', model: 'modelo-desconhecido', audio_seconds: null, input_tokens: 5000, output_tokens: 5000, ok: true, fonte: 'propria' },
     ]
     const s = summarizeUsage(rows)
     expect(s.anamneses).toBe(1)
@@ -53,7 +53,8 @@ describe('summarizeUsage agente', () => {
 describe('summarizeUsage e fonte', () => {
   it('ignora a fonte e soma tudo', () => {
     const base = { kind: 'evolucao' as const, model: 'gpt-6-luna', audio_seconds: null, input_tokens: 1_000_000, output_tokens: 0, ok: true }
-    const r = summarizeUsage([{ ...base, fonte: 'propria' }, { ...base, fonte: 'plataforma' }, base])
+    const rows: UsageRow[] = [{ ...base, fonte: 'propria' }, { ...base, fonte: 'plataforma' }, { ...base, fonte: 'propria' }]
+    const r = summarizeUsage(rows)
     expect(r.evolucoes).toBe(3)
     expect(r.estimatedUsd).toBeCloseTo(0.3)
   })

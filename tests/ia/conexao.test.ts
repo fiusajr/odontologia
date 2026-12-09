@@ -33,7 +33,7 @@ describe('saveAiConnection', () => {
     expect(deps.save).not.toHaveBeenCalled()
   })
 
-  it('outro erro vira aiErrorResponse', async () => {
+  it('outro erro vira a resposta da chave própria', async () => {
     const { deps, client } = makeDeps()
     ;(client.testKey as ReturnType<typeof vi.fn>).mockRejectedValue(new AiError('rate_limited'))
     const r = await saveAiConnection('c1', { apiKey: SECRET }, deps)
@@ -80,6 +80,18 @@ describe('getAiView', () => {
     expect(JSON.stringify(view)).not.toContain(SECRET)
     expect(view).toMatchObject({ conectado: true, last4: 'abcd', modelTier: 'economico', vozComando: true })
     expect(deps.listUsage).toHaveBeenCalledWith('c1', '2026-11-01T03:00:00.000Z')
+  })
+  it('custo estimado: só as linhas da chave própria; sem chave própria, zero', async () => {
+    const linha = { kind: 'evolucao' as const, model: 'gpt-6-luna', audio_seconds: null, input_tokens: 1_000_000, output_tokens: 0, ok: true }
+    const rows = [{ ...linha, fonte: 'propria' as const }, { ...linha, fonte: 'plataforma' as const }]
+    const propria = makeDeps({ listUsage: vi.fn().mockResolvedValue(rows) }, { api_key: SECRET, api_key_last4: 'abcd', model_tier: 'economico', voice_commands: false })
+    const v1 = await getAiView('c1', propria.deps, AGORA)
+    expect(v1.usoMes.estimatedUsd).toBeCloseTo(0.1)
+    expect(v1.usoMes.evolucoes).toBe(2)
+    const plataforma = makeDeps({ listUsage: vi.fn().mockResolvedValue(rows) }, SEM_CHAVE)
+    const v2 = await getAiView('c1', plataforma.deps, AGORA)
+    expect(v2.usoMes.estimatedUsd).toBe(0)
+    expect(v2.usoMes.evolucoes).toBe(2)
   })
   it('sem conexão e sem franquia', async () => {
     const { deps } = makeDeps({ franquiaCentavos: vi.fn().mockResolvedValue(0) })

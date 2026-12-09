@@ -10,9 +10,9 @@ vi.mock('@/lib/ia/avisos', () => ({
   },
 }))
 
-import { createAiDeps, recordUsage } from '@/lib/ia/repo'
+import { createAiDeps, createAvisosDeps, recordUsage } from '@/lib/ia/repo'
 
-const row = { kind: 'evolucao' as const, model: 'm', audio_seconds: null, input_tokens: 1, output_tokens: 1, ok: true }
+const row = { kind: 'evolucao' as const, model: 'm', audio_seconds: null, input_tokens: 1, output_tokens: 1, ok: true, fonte: 'propria' as const }
 
 beforeEach(() => {
   verificar.mockReset()
@@ -32,7 +32,7 @@ describe('createAiDeps.remove', () => {
 })
 
 describe('recordUsage', () => {
-  it("grava fonte 'propria' por padrão e não verifica avisos", async () => {
+  it("grava fonte 'propria' e não verifica avisos", async () => {
     const { admin, queries } = fakeAdmin()
     await recordUsage(admin, 'c1', 'u1', row)
     expect(queries[0].calls[0]).toEqual(['insert', expect.objectContaining({ clinic_id: 'c1', fonte: 'propria' })])
@@ -51,5 +51,20 @@ describe('recordUsage', () => {
     await expect(recordUsage(admin, 'c1', null, { ...row, fonte: 'plataforma' })).resolves.toBeUndefined()
     expect(spy).toHaveBeenCalled()
     spy.mockRestore()
+  })
+})
+
+describe('createAvisosDeps', () => {
+  it('tira as barras do fim do APP_URL e liga o e-mail só com RESEND_API_KEY', () => {
+    vi.stubEnv('APP_URL', 'https://app.sistemadental.com.br//')
+    vi.stubEnv('RESEND_API_KEY', '')
+    const { admin } = fakeAdmin()
+    let d = createAvisosDeps(admin)
+    expect(d.appUrl).toBe('https://app.sistemadental.com.br')
+    expect(d.emailAtivo).toBe(false)
+    vi.stubEnv('RESEND_API_KEY', 're_x')
+    d = createAvisosDeps(admin)
+    expect(d.emailAtivo).toBe(true)
+    vi.unstubAllEnvs()
   })
 })

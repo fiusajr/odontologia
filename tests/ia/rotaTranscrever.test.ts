@@ -16,6 +16,7 @@ vi.mock('@/lib/ia/repo', () => ({
 vi.mock('@/lib/ia/conexao', () => ({ obterIa: (...a: unknown[]) => obterIa(...a) }))
 
 import { POST } from '@/app/api/ia/transcrever/route'
+import { AiError, IA_INDISPONIVEL } from '@/lib/ia/erros'
 
 function req() {
   const form = new FormData()
@@ -39,6 +40,24 @@ describe('/api/ia/transcrever', () => {
     expect((await r.json()).motivo).toBe('franquia_esgotada')
     expect(transcribe).not.toHaveBeenCalled()
     expect(recordUsage).not.toHaveBeenCalled()
+  })
+  it('chave da plataforma no limite → 503 sem falar de conta da OpenAI', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    transcribe.mockRejectedValue(new AiError('rate_limited'))
+    const r = await POST(req())
+    expect(r.status).toBe(503)
+    expect(await r.json()).toEqual({ error: IA_INDISPONIVEL })
+    expect(err).toHaveBeenCalledWith('[ia] chave da plataforma falhou:', 'rate_limited')
+    expect(recordUsage).toHaveBeenCalledWith(expect.anything(), expect.any(String), expect.any(String),
+      expect.objectContaining({ fonte: 'plataforma', ok: false }))
+    err.mockRestore()
+  })
+  it('chave própria recusada → 422', async () => {
+    obterIa.mockResolvedValue({ ok: true, model: 'm', fonte: 'propria', client: { transcribe } })
+    transcribe.mockRejectedValue(new AiError('invalid_key'))
+    const r = await POST(req())
+    expect(r.status).toBe(422)
+    expect((await r.json()).error).toMatch(/^A chave da OpenAI foi recusada\. Confira a chave ou remova-a/)
   })
   it('fonte plataforma → uso registrado com a fonte', async () => {
     const r = await POST(req())

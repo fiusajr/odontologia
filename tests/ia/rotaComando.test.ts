@@ -24,7 +24,7 @@ vi.mock('@/lib/ia/repo', () => ({
 vi.mock('@/lib/ia/conexao', () => ({ obterIa: (...a: unknown[]) => obterIa(...a) }))
 
 import { POST } from '@/app/api/ia/comando/route'
-import { NO_KEY_ERROR } from '@/lib/ia/erros'
+import { AiError, IA_INDISPONIVEL, NO_KEY_ERROR } from '@/lib/ia/erros'
 
 const req = (body: unknown) => new Request('http://x', { method: 'POST', body: JSON.stringify(body) }) as never
 const [, recepcionista] = CARGOS_PRONTOS
@@ -90,6 +90,37 @@ describe('/api/ia/comando', () => {
     expect(organize.mock.calls[0][0].user).toMatch(/^Hoje: \d{4}-\d{2}-\d{2} \(/)
     expect(recordUsage).toHaveBeenCalledWith(admin, expect.any(String), expect.any(String),
       expect.objectContaining({ kind: 'comando', ok: true, input_tokens: 10, output_tokens: 5 }))
+  })
+  it('clínica somente leitura → 403 sem chamar a IA', async () => {
+    acessoAtual = acessoFalso({ somenteLeitura: true, situacao: 'suspensa' })
+    const r = await POST(req({ texto: 'abrir Ana' }))
+    expect(r.status).toBe(403)
+    expect(await r.json()).toEqual({ error: 'A clínica está em modo somente leitura.' })
+    expect(obterIa).not.toHaveBeenCalled()
+    expect(organize).not.toHaveBeenCalled()
+  })
+  it('chave da plataforma recusada → 503 sem falar de chave', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    obterIa.mockResolvedValue({ ok: true, model: 'm', fonte: 'plataforma', client: { organize } })
+    organize.mockRejectedValue(new AiError('invalid_key'))
+    const r = await POST(req({ texto: 'abrir Ana' }))
+    expect(r.status).toBe(503)
+    expect(await r.json()).toEqual({ error: IA_INDISPONIVEL })
+    expect(err).toHaveBeenCalledWith('[ia] chave da plataforma falhou:', 'invalid_key')
+    expect(recordUsage).toHaveBeenCalledWith(admin, expect.any(String), expect.any(String), expect.objectContaining({ ok: false, fonte: 'plataforma' }))
+    err.mockRestore()
+  })
+  it('chave própria recusada → 422 pedindo para conferir ou remover a chave', async () => {
+    organize.mockRejectedValue(new AiError('invalid_key'))
+    const r = await POST(req({ texto: 'abrir Ana' }))
+    expect(r.status).toBe(422)
+    expect((await r.json()).error).toBe('A chave da OpenAI foi recusada. Confira a chave ou remova-a em Configurações → Inteligência artificial para voltar à IA incluída no plano.')
+  })
+  it('chave própria no limite → 429 com o texto da conta', async () => {
+    organize.mockRejectedValue(new AiError('rate_limited'))
+    const r = await POST(req({ texto: 'abrir Ana' }))
+    expect(r.status).toBe(429)
+    expect((await r.json()).error).toBe('A conta da OpenAI atingiu o limite. Tente mais tarde.')
   })
   it('falha da IA registra ok:false e vira erro', async () => {
     organize.mockRejectedValue(new Error('boom'))

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { ChevronLeft, ChevronDown, CheckCircle2 } from 'lucide-react'
-import { textoUsoFranquia } from '@/lib/ia/telaIa'
+import { abrirChavePropria, textoUsoFranquia } from '@/lib/ia/telaIa'
 import type { AiView } from '@/lib/ia/conexao'
 
 type Tier = 'economico' | 'caprichado'
@@ -58,6 +58,7 @@ export default function IaConfigPage() {
       setLoadError('')
       setView(data)
       setTier(data.modelTier)
+      if (abrirChavePropria(data)) setMostrarChave(true)
     } catch {
       if (mounted.current) setLoadError('Não foi possível carregar as configurações. Verifique sua conexão.')
     }
@@ -338,16 +339,22 @@ export default function IaConfigPage() {
             {view.chavePropria && <p className="text-xs text-tinta-3">Estimativa; o valor real é o da fatura da OpenAI.</p>}
           </div>
 
-          {view.chavePropria && (
+          {view.chavePropria ? (
             <p className="text-xs text-tinta-3 bg-porcelana-2 border border-linha rounded-lg px-3 py-2">
               Por padrão, segundo a política da OpenAI para a API, os dados enviados não são usados para treinar
               modelos. Para atender à LGPD, a clínica deve aceitar o contrato de tratamento de dados (DPA) da OpenAI
               na conta dela.
             </p>
+          ) : view.franquia?.incluida && (
+            <p className="text-xs text-tinta-3 bg-porcelana-2 border border-linha rounded-lg px-3 py-2">
+              A IA incluída no plano é fornecida pela OpenAI, pelo contrato do Sistema Dental com ela. Segundo a
+              política da OpenAI para a API, os dados enviados não são usados para treinar modelos.
+            </p>
           )}
           <p className="text-xs text-tinta-3 bg-porcelana-2 border border-linha rounded-lg px-3 py-2">
             &quot;Ditar&quot; usa o serviço de voz do navegador ou do celular (Google ou Apple) e pode enviar o áudio a
-            eles. Para mais controle, prefira &quot;Gravar&quot;, que usa a OpenAI, coberta pelo DPA da clínica.
+            eles. Para mais controle, prefira &quot;Gravar&quot;, que usa a OpenAI, coberta pelo{' '}
+            {view.chavePropria ? 'DPA da clínica' : 'contrato do Sistema Dental com a OpenAI'}.
           </p>
         </div>
       )}

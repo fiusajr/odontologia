@@ -20,6 +20,10 @@ describe.each(['2026-12-09-ia-incluida.sql', 'schema.sql'])('%s', (file) => {
   it('guarda o mês do aviso de IA pausada na conversa', () => {
     expect(sql).toMatch(/ai_paused_notice_month\s+TEXT/)
   })
+  it('esconde a franquia dos logins (leitura de plans por coluna)', () => {
+    expect(sql).toContain('REVOKE SELECT ON TABLE plans FROM authenticated;')
+    expect(sql).toMatch(/GRANT SELECT \(id, name, description, price_cents, max_professionals, trial_days, modules, public, active, sort_order, created_at\)\s+ON TABLE plans TO authenticated;/)
+  })
   it('cria a função de consumo restrita ao service_role', () => {
     expect(sql).toMatch(/FUNCTION public\.ia_consumo_plataforma\(p_clinic_id UUID, p_desde TIMESTAMPTZ\)/)
     expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.ia_consumo_plataforma\(UUID, TIMESTAMPTZ\) TO service_role/)

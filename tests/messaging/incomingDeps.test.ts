@@ -107,6 +107,26 @@ describe('transcribeAudio', () => {
     expect(await createSupabaseIncomingDeps(admin).transcribeAudio('k1', 'inst', 't', MEDIA, 10)).toEqual({ ok: true, text: 'texto' })
   })
 
+  it('falha ao baixar o áudio não chama a OpenAI nem registra uso', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const transcribe = vi.fn()
+    mocks.obterIa.mockResolvedValue({ ok: true, fonte: 'plataforma', client: { transcribe }, model: 'm' })
+    mocks.getAudio.mockRejectedValue(new Error('evolution fora'))
+    const { admin } = fakeAdmin()
+    expect(await createSupabaseIncomingDeps(admin).transcribeAudio('k1', 'inst', 't', MEDIA, 10)).toEqual({ ok: false, reason: 'failed' })
+    expect(transcribe).not.toHaveBeenCalled()
+    expect(mocks.recordUsage).not.toHaveBeenCalled()
+  })
+
+  it('transcrição que falha registra o uso com ok:false', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.obterIa.mockResolvedValue({ ok: true, fonte: 'plataforma', client: { transcribe: async () => { throw new Error('x') } }, model: 'm' })
+    mocks.recordUsage.mockResolvedValue(undefined)
+    const { admin } = fakeAdmin()
+    expect(await createSupabaseIncomingDeps(admin).transcribeAudio('k1', 'inst', 't', MEDIA, 10)).toEqual({ ok: false, reason: 'failed' })
+    expect(mocks.recordUsage).toHaveBeenCalledWith(admin, 'k1', null, expect.objectContaining({ ok: false, fonte: 'plataforma' }))
+  })
+
   it('falha ao registrar o uso depois de erro na transcrição não lança', async () => {
     mocks.obterIa.mockResolvedValue({ ok: true, fonte: 'plataforma', client: { transcribe: async () => { throw new Error('x') } }, model: 'm' })
     mocks.recordUsage.mockRejectedValue(new Error('db'))

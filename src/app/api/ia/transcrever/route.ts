@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { checkAudio } from '@/lib/ia/audio'
 import { obterIa } from '@/lib/ia/conexao'
-import { respostaSemIa } from '@/lib/ia/erros'
+import { falhaDaIa, respostaSemIa } from '@/lib/ia/erros'
 import { TRANSCRIBE_MODEL } from '@/lib/ia/modelos'
 import { PROMPT_TRANSCRICAO_ODONTO } from '@/lib/ia/termosOdonto'
 import { createAiDeps, recordUsage } from '@/lib/ia/repo'
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
       return { status: 200, body: { texto } }
     } catch (e) {
       await recordUsage(admin, clinicId, userId, { ...uso, ok: false })
-      throw e
+      return falhaDaIa(e, ai.fonte)
     }
   })
 }

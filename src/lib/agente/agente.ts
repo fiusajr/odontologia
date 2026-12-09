@@ -53,6 +53,8 @@ export interface AgentDeps {
   getAi(clinicId: string): Promise<AiAcesso>
   /** Marca que o aviso de IA pausada já foi dado neste mês; false se já tinha sido. */
   reservarAvisoPausa(conversationId: string, mes: string): Promise<boolean>
+  /** Desfaz a reserva do mês quando o aviso não saiu, para a próxima mensagem tentar de novo. */
+  liberarAvisoPausa(conversationId: string, mes: string): Promise<void>
   setHandler(conversationId: string, handler: 'agent' | 'human', reason: string | null): Promise<void>
   setContactName(conversationId: string, name: string): Promise<void>
   markUnread(conversationId: string): Promise<void>
@@ -171,11 +173,21 @@ export async function runAgent(
     await deps.markUnread(conv.id)
     if (ai.motivo === 'sem_ia') return 'no_key'
     // Franquia esgotada: avisa o paciente uma única vez por mês e deixa para a equipe.
-    if (await deps.reservarAvisoPausa(conv.id, mesDe(now()))) {
+    const mes = mesDe(now())
+    if (await deps.reservarAvisoPausa(conv.id, mes)) {
+      let enviado = false
       try {
-        await deps.sendAgentMessage(conv, TEXTO_IA_PAUSADA)
+        enviado = await deps.sendAgentMessage(conv, TEXTO_IA_PAUSADA)
+        if (!enviado) console.error('[agente] falha no aviso de pausa: não enviado')
       } catch (e) {
         console.error('[agente] falha no aviso de pausa:', e instanceof Error ? e.name : 'erro')
+      }
+      if (!enviado) {
+        try {
+          await deps.liberarAvisoPausa(conv.id, mes)
+        } catch (e) {
+          console.error('[agente] falha ao liberar o aviso de pausa:', e instanceof Error ? e.name : 'erro')
+        }
       }
     }
     return 'paused'
@@ -219,6 +231,7 @@ export async function runAgent(
     decision = validateAgentOutput(out.data)
   } catch (e) {
     console.error('[agente] falha na IA:', e instanceof AiError ? e.kind : 'erro')
+    if (ai.fonte === 'plataforma' && e instanceof AiError) console.error('[ia] chave da plataforma falhou:', e.kind)
     return fail()
   }
   if (!decision) return fail(inputTokens, outputTokens)

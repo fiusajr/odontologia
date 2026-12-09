@@ -66,7 +66,7 @@ export function createAiDeps(admin: SupabaseClient, opts?: AiClientOptions): AiD
       return fetchAllPages<UsageRow>(async (from, to) => {
         const { data, error } = await admin
           .from('ai_usage')
-          .select('kind, model, audio_seconds, input_tokens, output_tokens, ok')
+          .select('kind, model, audio_seconds, input_tokens, output_tokens, ok, fonte')
           .eq('clinic_id', clinicId)
           .gte('created_at', fromIso)
           .order('created_at', { ascending: true })
@@ -94,7 +94,7 @@ export async function recordUsage(
   try {
     const { error } = await admin
       .from('ai_usage')
-      .insert({ clinic_id: clinicId, user_id: userId, ...row, fonte: row.fonte ?? 'propria' })
+      .insert({ clinic_id: clinicId, user_id: userId, ...row })
     if (error) {
       console.error('[ia/uso] falha ao registrar uso:', error.message)
       return
@@ -110,7 +110,8 @@ export async function recordUsage(
 export function createAvisosDeps(admin: SupabaseClient): AvisosDeps {
   return {
     cotacao: cotacaoDolar(),
-    appUrl: process.env.APP_URL ?? '',
+    appUrl: (process.env.APP_URL ?? '').replace(/\/+$/, ''),
+    emailAtivo: !!process.env.RESEND_API_KEY,
     franquiaCentavos: (clinicId) => lerFranquiaCentavos(admin, clinicId),
     consumo: (clinicId, desdeIso) => lerConsumoPlataforma(admin, clinicId, desdeIso),
     async reservarAviso(clinicId, mes, marco) {

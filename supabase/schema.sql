@@ -7596,8 +7596,12 @@ GRANT EXECUTE ON FUNCTION public.dispensar_primeiros_passos() TO authenticated;
 -- ============================================================
 
 -- ── Franquia de IA no plano ─────────────────────────────────
--- Valor mensal da IA incluída (em centavos de real, só o Admin vê); 0 = sem IA incluída.
+-- Valor mensal da IA incluída (em centavos de real); 0 = sem IA incluída. Só o servidor lê:
+-- os logins leem plans por coluna, sem esta (a clínica nunca vê o valor da franquia).
 ALTER TABLE plans ADD COLUMN IF NOT EXISTS ai_allowance_cents INTEGER NOT NULL DEFAULT 0 CHECK (ai_allowance_cents >= 0);
+REVOKE SELECT ON TABLE plans FROM authenticated;
+GRANT SELECT (id, name, description, price_cents, max_professionals, trial_days, modules, public, active, sort_order, created_at)
+  ON TABLE plans TO authenticated;
 
 -- ── Fonte do uso: chave própria da clínica ou chave da plataforma ──
 ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS fonte TEXT NOT NULL DEFAULT 'propria' CHECK (fonte IN ('propria','plataforma'));

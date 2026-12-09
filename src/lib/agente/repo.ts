@@ -138,6 +138,15 @@ export function createAgentDeps(admin: SupabaseClient): AgentDeps {
       return (data?.length ?? 0) > 0
     },
 
+    async liberarAvisoPausa(conversationId, mes) {
+      const { error } = await admin
+        .from('conversations')
+        .update({ ai_paused_notice_month: null })
+        .eq('id', conversationId)
+        .eq('ai_paused_notice_month', mes)
+      check(error)
+    },
+
     async setHandler(conversationId, handler, reason) {
       const { error } = await admin
         .from('conversations')

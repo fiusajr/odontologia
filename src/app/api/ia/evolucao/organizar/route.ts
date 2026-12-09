@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { obterIa } from '@/lib/ia/conexao'
-import { respostaSemIa } from '@/lib/ia/erros'
+import { falhaDaIa, respostaSemIa } from '@/lib/ia/erros'
 import { EVOLUCAO_SYSTEM, EvolucaoOutputSchema, montarTexto } from '@/lib/ia/evolucao/esquema'
 import { buildFicha } from '@/lib/ia/evolucao/ficha'
 import { loadFichaInput } from '@/lib/ia/evolucao/repo'
@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       })
     } catch (e) {
       await recordUsage(admin, clinicId, userId, { ...uso, input_tokens: null, output_tokens: null, ok: false })
-      throw e
+      return falhaDaIa(e, ai.fonte)
     }
     await recordUsage(admin, clinicId, userId, {
       ...uso, input_tokens: r.inputTokens, output_tokens: r.outputTokens, ok: true,

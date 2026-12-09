@@ -56,6 +56,15 @@ describe('createAgentDeps', () => {
     expect(await createAgentDeps(admin).reservarAvisoPausa('c1', '2026-11')).toBe(false)
   })
 
+  it('liberarAvisoPausa zera o mês só se ainda for o reservado', async () => {
+    const { admin, queries } = fakeAdmin(() => ({ data: null, error: null }))
+    await createAgentDeps(admin).liberarAvisoPausa('c1', '2026-11')
+    const calls = queries[0].calls
+    expect(calls).toContainEqual(['update', { ai_paused_notice_month: null }])
+    expect(calls).toContainEqual(['eq', 'id', 'c1'])
+    expect(calls).toContainEqual(['eq', 'ai_paused_notice_month', '2026-11'])
+  })
+
   it('getAi usa timeout de 20 s e sem novas tentativas', async () => {
     const { admin } = fakeAdmin()
     await createAgentDeps(admin).getAi('k1')

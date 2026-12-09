@@ -39,6 +39,7 @@ function make(over: Partial<AgentDeps> = {}, out: Out | Error = reply) {
     agentRepliesSince: vi.fn(async () => 0),
     getAi: vi.fn(async () => ({ ok: true as const, client: { organize } as never, model: 'gpt-x', fonte: 'plataforma' as const })),
     reservarAvisoPausa: vi.fn(async () => true),
+    liberarAvisoPausa: vi.fn(async () => {}),
     setHandler: vi.fn(async () => {}),
     setContactName: vi.fn(async () => {}),
     markUnread: vi.fn(async () => {}),
@@ -188,6 +189,24 @@ describe('runAgent', () => {
     expect(await run(deps)).toBe('paused')
     expect(deps.markUnread).toHaveBeenCalledWith('c1')
     expect(deps.sendAgentMessage).not.toHaveBeenCalled()
+  })
+  it('aviso de pausa não enviado libera a reserva do mês', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { deps } = make({ getAi: esgotada(), sendAgentMessage: vi.fn(async () => false) })
+    expect(await run(deps)).toBe('paused')
+    expect(deps.liberarAvisoPausa).toHaveBeenCalledWith('c1', '2026-11')
+  })
+  it('aviso de pausa que lança libera a reserva e loga só o nome do erro', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { deps } = make({ getAi: esgotada(), sendAgentMessage: vi.fn(async () => { throw new TypeError('dados do paciente') }) })
+    expect(await run(deps)).toBe('paused')
+    expect(deps.liberarAvisoPausa).toHaveBeenCalledWith('c1', '2026-11')
+    expect(err).toHaveBeenCalledWith('[agente] falha no aviso de pausa:', 'TypeError')
+  })
+  it('aviso de pausa enviado mantém a reserva', async () => {
+    const { deps } = make({ getAi: esgotada() })
+    await run(deps)
+    expect(deps.liberarAvisoPausa).not.toHaveBeenCalled()
   })
   it('reserva o aviso com o mês de São Paulo', async () => {
     const { deps } = make({ getAi: esgotada() })

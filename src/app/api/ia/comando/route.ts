@@ -3,9 +3,10 @@ import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { COMANDO_SYSTEM, ComandoIaSchema, parseComandoBody, resolverComando } from '@/lib/ia/comando/esquema'
 import { obterIa } from '@/lib/ia/conexao'
-import { respostaSemIa } from '@/lib/ia/erros'
+import { falhaDaIa, respostaSemIa } from '@/lib/ia/erros'
 import { createAiDeps, recordUsage } from '@/lib/ia/repo'
 import { withClinic } from '@/lib/ia/rotas'
+import { SOMENTE_LEITURA } from '@/lib/acesso/rota'
 import { normalizeMessagingConfig } from '@/lib/messaging/config'
 import { todayYmd } from '@/lib/messaging/time'
 
@@ -18,7 +19,9 @@ export async function POST(req: NextRequest) {
   } catch {
     body = null
   }
-  return withClinic('comando', { modulo: 'prontuario', nivel: 'read' }, async ({ clinicId, userId, admin }) => {
+  return withClinic('comando', { modulo: 'prontuario', nivel: 'read' }, async ({ clinicId, userId, admin, acesso }) => {
+    // O comando gasta IA e abre telas de escrita: clínica somente leitura (atrasada/suspensa) não usa.
+    if (acesso.somenteLeitura) return { status: 403, body: { error: SOMENTE_LEITURA } }
     const p = parseComandoBody(body)
     if (!p.ok) return { status: p.status, body: { error: p.error } }
 
@@ -52,7 +55,7 @@ export async function POST(req: NextRequest) {
       })
     } catch (e) {
       await recordUsage(admin, clinicId, userId, { ...uso, input_tokens: null, output_tokens: null, ok: false })
-      throw e
+      return falhaDaIa(e, ai.fonte)
     }
     await recordUsage(admin, clinicId, userId, {
       ...uso, input_tokens: r.inputTokens, output_tokens: r.outputTokens, ok: true,

@@ -20,6 +20,7 @@ function deps(usado: number, extra: Partial<AvisosDeps> = {}): AvisosDeps {
     enviar: vi.fn().mockResolvedValue(true),
     cotacao: 6,
     appUrl: 'https://app',
+    emailAtivo: true,
     ...extra,
   }
 }
@@ -67,11 +68,34 @@ describe('verificarAvisosFranquia', () => {
     await expect(verificarAvisosFranquia('c1', d, now)).resolves.toBeUndefined()
   })
 
-  it('sem e-mails do Dono: não envia e libera', async () => {
+  it('sem e-mails do Dono: não envia, loga sem dado pessoal e mantém a reserva', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const d = deps(2400, { destinatarios: vi.fn().mockResolvedValue({ clinica: 'Clínica X', emails: [] }) })
     await verificarAvisosFranquia('c1', d, now)
     expect(d.enviar).not.toHaveBeenCalled()
+    expect(d.liberarAviso).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith('[ia/avisos] clínica sem e-mail do Dono; aviso de 80% não enviado')
+    warn.mockRestore()
+  })
+
+  it('destinatários lançando: libera a reserva', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const d = deps(2400, { destinatarios: vi.fn().mockRejectedValue(new Error('x')) })
+    await verificarAvisosFranquia('c1', d, now)
     expect(d.liberarAviso).toHaveBeenCalledWith('c1', mesDe(now), 80)
+  })
+
+  it('e-mail desligado: não lê nada nem reserva, e avisa no log uma vez só', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const d = deps(3300, { emailAtivo: false })
+    await verificarAvisosFranquia('c1', d, now)
+    await verificarAvisosFranquia('c1', d, now)
+    expect(d.franquiaCentavos).not.toHaveBeenCalled()
+    expect(d.reservarAviso).not.toHaveBeenCalled()
+    expect(d.enviar).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith('[ia/avisos] RESEND_API_KEY ausente: avisos da franquia por e-mail desligados')
+    warn.mockRestore()
   })
 
   it('consumo recebe o início do mês', async () => {

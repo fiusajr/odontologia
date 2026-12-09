@@ -1,3 +1,5 @@
+import type { AiFonte } from './franquia'
+
 export type AiErrorKind = 'invalid_key' | 'rate_limited' | 'unavailable' | 'timeout' | 'bad_output'
 
 export class AiError extends Error {
@@ -10,16 +12,35 @@ export class AiError extends Error {
 }
 
 const GENERIC = 'Não foi possível organizar agora. Tente de novo.'
+export const IA_INDISPONIVEL = 'A IA está indisponível no momento. Tente de novo em alguns minutos.'
 
-export function aiErrorResponse(kind: AiErrorKind): { status: number; error: string } {
+/**
+ * Status e texto de uma falha da IA conforme a fonte. Com a chave da plataforma a clínica não
+ * tem chave nem conta na OpenAI: a falha é nossa, então a mensagem não fala de chave e vai ao log.
+ */
+export function respostaErroIa(kind: AiErrorKind, fonte: AiFonte): { status: number; error: string } {
+  if (fonte === 'plataforma') {
+    console.error('[ia] chave da plataforma falhou:', kind)
+    return { status: 503, error: IA_INDISPONIVEL }
+  }
   switch (kind) {
     case 'invalid_key':
-      return { status: 422, error: 'A chave da OpenAI foi recusada. Confira em Configurações.' }
+      return {
+        status: 422,
+        error: 'A chave da OpenAI foi recusada. Confira a chave ou remova-a em Configurações → Inteligência artificial para voltar à IA incluída no plano.',
+      }
     case 'rate_limited':
       return { status: 429, error: 'A conta da OpenAI atingiu o limite. Tente mais tarde.' }
     default:
       return { status: 503, error: GENERIC }
   }
+}
+
+/** Para o catch das rotas: falha da IA vira resposta conforme a fonte; outro erro segue adiante. */
+export function falhaDaIa(e: unknown, fonte: AiFonte): { status: number; body: { error: string } } {
+  if (!(e instanceof AiError)) throw e
+  const r = respostaErroIa(e.kind, fonte)
+  return { status: r.status, body: { error: r.error } }
 }
 
 export const NO_KEY_ERROR = {

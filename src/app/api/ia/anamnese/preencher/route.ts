@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server'
 import { AnamneseOutputSchema, ANAMNESE_SYSTEM, perguntasTexto, type Pergunta } from '@/lib/ia/anamnese/esquema'
 import { parsePreencher, validarRespostas } from '@/lib/ia/anamnese/respostas'
 import { obterIa } from '@/lib/ia/conexao'
-import { respostaSemIa } from '@/lib/ia/erros'
+import { falhaDaIa, respostaSemIa } from '@/lib/ia/erros'
 import { createAiDeps, recordUsage } from '@/lib/ia/repo'
 import { withClinic } from '@/lib/ia/rotas'
 
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
       })
     } catch (e) {
       await recordUsage(admin, clinicId, userId, { ...uso, input_tokens: null, output_tokens: null, ok: false })
-      throw e
+      return falhaDaIa(e, ai.fonte)
     }
     await recordUsage(admin, clinicId, userId, {
       ...uso, input_tokens: r.inputTokens, output_tokens: r.outputTokens, ok: true,

@@ -10,7 +10,11 @@ export interface AvisosDeps {
   enviar(msg: { para: string[]; assunto: string; texto: string }): Promise<boolean>
   cotacao: number
   appUrl: string
+  /** Há como enviar e-mail (RESEND_API_KEY). Sem isso nada é reservado: os avisos ficam desligados. */
+  emailAtivo: boolean
 }
+
+let avisouEmailDesligado = false
 
 export function textoAviso(marco: Marco, clinica: string, appUrl: string): { assunto: string; texto: string } {
   if (marco === 80) {
@@ -33,6 +37,13 @@ export function textoAviso(marco: Marco, clinica: string, appUrl: string): { ass
 
 /** Avisa o Dono por e-mail quando a clínica cruza 80/100/110% da franquia. Nunca lança. */
 export async function verificarAvisosFranquia(clinicId: string, deps: AvisosDeps, now: Date): Promise<void> {
+  if (!deps.emailAtivo) {
+    if (!avisouEmailDesligado) {
+      avisouEmailDesligado = true
+      console.warn('[ia/avisos] RESEND_API_KEY ausente: avisos da franquia por e-mail desligados')
+    }
+    return
+  }
   try {
     const franquia = await deps.franquiaCentavos(clinicId)
     if (franquia <= 0) return
@@ -43,15 +54,20 @@ export async function verificarAvisosFranquia(clinicId: string, deps: AvisosDeps
     let destino: { clinica: string; emails: string[] } | null = null
     for (const marco of marcos) {
       if (!(await deps.reservarAviso(clinicId, mes, marco))) continue
-      let enviado = false
+      // Só uma falha de verdade (leitura ou envio) devolve a reserva; sem e-mail do Dono não adianta
+      // tentar de novo a cada uso, então o marco fica dado como avisado.
+      let liberar = true
       try {
         destino ??= await deps.destinatarios(clinicId)
-        if (destino.emails.length > 0) {
+        if (destino.emails.length === 0) {
+          console.warn(`[ia/avisos] clínica sem e-mail do Dono; aviso de ${marco}% não enviado`)
+          liberar = false
+        } else {
           const { assunto, texto } = textoAviso(marco, destino.clinica, deps.appUrl)
-          enviado = await deps.enviar({ para: destino.emails, assunto, texto })
+          liberar = !(await deps.enviar({ para: destino.emails, assunto, texto }))
         }
       } finally {
-        if (!enviado) await deps.liberarAviso(clinicId, mes, marco)
+        if (liberar) await deps.liberarAviso(clinicId, mes, marco)
       }
     }
   } catch (e) {

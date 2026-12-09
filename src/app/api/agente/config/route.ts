@@ -65,7 +65,7 @@ export async function PUT(req: NextRequest) {
       if (connRes.error) throw new Error(connRes.error.message)
       const connected = (connRes.data as { status: string } | null)?.status === 'connected'
       if (!connected || !iaExiste(ai)) {
-        return { status: 409, body: { error: 'Para ligar, conecte o WhatsApp e cadastre a chave da OpenAI.' } }
+        return { status: 409, body: { error: 'Para ligar, conecte o WhatsApp e tenha a IA disponível (incluída no plano ou com chave própria).' } }
       }
     }
     const { error } = await admin.from('clinics').update({ agent_config: v.config }).eq('id', clinicId)
