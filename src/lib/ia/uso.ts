@@ -1,4 +1,5 @@
 import { PRICES_USD } from './modelos'
+import type { AiFonte } from './franquia'
 import { todayYmd, zonedDateTime } from '@/lib/messaging/time'
 
 const TZ = 'America/Sao_Paulo'
@@ -10,6 +11,7 @@ export type UsageRow = {
   input_tokens: number | null
   output_tokens: number | null
   ok: boolean
+  fonte?: AiFonte
 }
 
 export function summarizeUsage(rows: UsageRow[]): {

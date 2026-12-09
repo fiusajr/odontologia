@@ -24,5 +24,15 @@ export function aiErrorResponse(kind: AiErrorKind): { status: number; error: str
 
 export const NO_KEY_ERROR = {
   status: 409,
-  error: 'Cadastre a chave da OpenAI em Configurações → Inteligência artificial',
+  error: 'A IA não está incluída no seu plano. Cadastre sua chave da OpenAI em Configurações → Inteligência artificial.',
+}
+
+export const FRANQUIA_ESGOTADA_ERROR = {
+  status: 409,
+  error: 'A IA incluída no plano acabou este mês. Ela volta no dia 1º, ou cadastre sua chave da OpenAI em Configurações → Inteligência artificial.',
+}
+
+export function respostaSemIa(motivo: 'sem_ia' | 'franquia_esgotada'): { status: number; body: { error: string; motivo: string } } {
+  const e = motivo === 'franquia_esgotada' ? FRANQUIA_ESGOTADA_ERROR : NO_KEY_ERROR
+  return { status: e.status, body: { error: e.error, motivo } }
 }

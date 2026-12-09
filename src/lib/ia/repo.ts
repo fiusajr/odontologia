@@ -6,10 +6,35 @@ import type { UsageRow } from './uso'
 import { fetchAllPages } from '@/lib/payments/repo'
 import { enviarEmail } from '@/lib/email/resend'
 import type { AvisosDeps } from './avisos'
-import { cotacaoDolar } from './franquia'
+import { cotacaoDolar, type ConsumoModelo } from './franquia'
+import { verificarAvisosFranquia } from './avisos'
 
 function check(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
+}
+
+async function lerFranquiaCentavos(admin: SupabaseClient, clinicId: string): Promise<number> {
+  const { data, error } = await admin
+    .from('clinics')
+    .select('plans(ai_allowance_cents)')
+    .eq('id', clinicId)
+    .maybeSingle()
+  check(error)
+  const plano = (data as unknown as { plans: { ai_allowance_cents: number | null } | null } | null)?.plans
+  return Number(plano?.ai_allowance_cents ?? 0)
+}
+
+async function lerConsumoPlataforma(admin: SupabaseClient, clinicId: string, desdeIso: string): Promise<ConsumoModelo[]> {
+  const { data, error } = await admin.rpc('ia_consumo_plataforma', { p_clinic_id: clinicId, p_desde: desdeIso })
+  check(error)
+  return ((data ?? []) as { model: string; audio_seconds: number | string; input_tokens: number | string; output_tokens: number | string }[]).map(
+    (l) => ({
+      model: l.model,
+      audio_seconds: Number(l.audio_seconds),
+      input_tokens: Number(l.input_tokens),
+      output_tokens: Number(l.output_tokens),
+    }),
+  )
 }
 
 /** `opts` muda timeout/novas tentativas do cliente (o caminho do WhatsApp usa `WA_AI_OPTIONS`). */
@@ -22,18 +47,19 @@ export function createAiDeps(admin: SupabaseClient, opts?: AiClientOptions): AiD
         .eq('clinic_id', clinicId)
         .maybeSingle()
       check(error)
-      return data ? (data as { api_key: string; api_key_last4: string; model_tier: AiTier; voice_commands: boolean }) : null
+      return data ? (data as { api_key: string | null; api_key_last4: string | null; model_tier: AiTier; voice_commands: boolean }) : null
     },
     async save(row) {
       const { error } = await admin.from('ai_connections').upsert(row, { onConflict: 'clinic_id' })
       check(error)
     },
     async remove(clinicId) {
-      const { error } = await admin.from('ai_connections').delete().eq('clinic_id', clinicId)
+      // Só zera a chave: a linha guarda também a preferência do comando de voz.
+      const { error } = await admin.from('ai_connections').update({ api_key: null, api_key_last4: null }).eq('clinic_id', clinicId)
       check(error)
     },
     async setVoice(clinicId, ativo) {
-      const { error } = await admin.from('ai_connections').update({ voice_commands: ativo }).eq('clinic_id', clinicId)
+      const { error } = await admin.from('ai_connections').upsert({ clinic_id: clinicId, voice_commands: ativo }, { onConflict: 'clinic_id' })
       check(error)
     },
     async listUsage(clinicId, fromIso) {
@@ -50,6 +76,10 @@ export function createAiDeps(admin: SupabaseClient, opts?: AiClientOptions): AiD
         return (data ?? []) as UsageRow[]
       })
     },
+    franquiaCentavos: clinicId => lerFranquiaCentavos(admin, clinicId),
+    consumoPlataforma: (clinicId, desdeIso) => lerConsumoPlataforma(admin, clinicId, desdeIso),
+    platformKey: process.env.OPENAI_API_KEY_PLATAFORMA || null,
+    cotacao: cotacaoDolar(),
     makeClient: apiKey => makeAiClient(apiKey, undefined, opts),
   }
 }
@@ -62,8 +92,15 @@ export async function recordUsage(
   row: UsageRow,
 ): Promise<void> {
   try {
-    const { error } = await admin.from('ai_usage').insert({ clinic_id: clinicId, user_id: userId, ...row })
-    if (error) console.error('[ia/uso] falha ao registrar uso:', error.message)
+    const { error } = await admin
+      .from('ai_usage')
+      .insert({ clinic_id: clinicId, user_id: userId, ...row, fonte: row.fonte ?? 'propria' })
+    if (error) {
+      console.error('[ia/uso] falha ao registrar uso:', error.message)
+      return
+    }
+    // verificarAvisosFranquia nunca lança; o try externo cobre a montagem das dependências.
+    if (row.fonte === 'plataforma') await verificarAvisosFranquia(clinicId, createAvisosDeps(admin), new Date())
   } catch (e) {
     console.error('[ia/uso] falha ao registrar uso:', (e as Error).message)
   }
@@ -74,28 +111,8 @@ export function createAvisosDeps(admin: SupabaseClient): AvisosDeps {
   return {
     cotacao: cotacaoDolar(),
     appUrl: process.env.APP_URL ?? '',
-    async franquiaCentavos(clinicId) {
-      const { data, error } = await admin
-        .from('clinics')
-        .select('plans(ai_allowance_cents)')
-        .eq('id', clinicId)
-        .maybeSingle()
-      check(error)
-      const plano = (data as unknown as { plans: { ai_allowance_cents: number | null } | null } | null)?.plans
-      return Number(plano?.ai_allowance_cents ?? 0)
-    },
-    async consumo(clinicId, desdeIso) {
-      const { data, error } = await admin.rpc('ia_consumo_plataforma', { p_clinic_id: clinicId, p_desde: desdeIso })
-      check(error)
-      return ((data ?? []) as { model: string; audio_seconds: number | string; input_tokens: number | string; output_tokens: number | string }[]).map(
-        (l) => ({
-          model: l.model,
-          audio_seconds: Number(l.audio_seconds),
-          input_tokens: Number(l.input_tokens),
-          output_tokens: Number(l.output_tokens),
-        }),
-      )
-    },
+    franquiaCentavos: (clinicId) => lerFranquiaCentavos(admin, clinicId),
+    consumo: (clinicId, desdeIso) => lerConsumoPlataforma(admin, clinicId, desdeIso),
     async reservarAviso(clinicId, mes, marco) {
       const { data, error } = await admin
         .from('ai_quota_notices')

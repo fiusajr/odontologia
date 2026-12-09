@@ -50,6 +50,15 @@ describe('summarizeUsage agente', () => {
   })
 })
 
+describe('summarizeUsage e fonte', () => {
+  it('ignora a fonte e soma tudo', () => {
+    const base = { kind: 'evolucao' as const, model: 'gpt-6-luna', audio_seconds: null, input_tokens: 1_000_000, output_tokens: 0, ok: true }
+    const r = summarizeUsage([{ ...base, fonte: 'propria' }, { ...base, fonte: 'plataforma' }, base])
+    expect(r.evolucoes).toBe(3)
+    expect(r.estimatedUsd).toBeCloseTo(0.3)
+  })
+})
+
 describe('monthStartIso', () => {
   it('usa o mês de São Paulo', () => {
     expect(monthStartIso(new Date('2026-11-01T02:00:00Z'))).toBe('2026-10-01T03:00:00.000Z')

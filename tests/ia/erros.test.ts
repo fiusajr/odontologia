@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aiErrorResponse, NO_KEY_ERROR } from '@/lib/ia/erros'
+import { aiErrorResponse, NO_KEY_ERROR, respostaSemIa } from '@/lib/ia/erros'
 
 describe('aiErrorResponse', () => {
   it('mapeia cada tipo para status e mensagem', () => {
@@ -11,6 +11,17 @@ describe('aiErrorResponse', () => {
   })
 
   it('erro de chave ausente', () => {
-    expect(NO_KEY_ERROR).toEqual({ status: 409, error: 'Cadastre a chave da OpenAI em Configurações → Inteligência artificial' })
+    expect(NO_KEY_ERROR).toEqual({ status: 409, error: 'A IA não está incluída no seu plano. Cadastre sua chave da OpenAI em Configurações → Inteligência artificial.' })
+  })
+
+  it('respostaSemIa', () => {
+    expect(respostaSemIa('franquia_esgotada')).toEqual({
+      status: 409,
+      body: {
+        error: 'A IA incluída no plano acabou este mês. Ela volta no dia 1º, ou cadastre sua chave da OpenAI em Configurações → Inteligência artificial.',
+        motivo: 'franquia_esgotada',
+      },
+    })
+    expect(respostaSemIa('sem_ia')).toEqual({ status: 409, body: { error: NO_KEY_ERROR.error, motivo: 'sem_ia' } })
   })
 })
