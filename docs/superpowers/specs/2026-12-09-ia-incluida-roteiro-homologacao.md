@@ -42,7 +42,7 @@ O que a funcionalidade faz (para conferir mais adiante):
 
 ### B2. Marcos de 80%, 100% e 110%
 
-Para forçar os marcos sem gastar muito: no Admin, baixar a **Franquia de IA (R$/mês)** do plano da clínica de teste para um valor pequeno (ex.: 0,30) e usar a IA até passar de cada marco.
+Para forçar os marcos sem gastar muito: no Admin, baixar a **Franquia de IA (R$/mês)** do plano da clínica de teste para um valor pequeno (ex.: 0,30) e usar a IA até passar de cada marco. Volte a franquia ao valor original depois.
 
 - [ ] Ao passar de 80%: aparece a **faixa de aviso** no sistema e o Dono recebe o e-mail de 80%.
 - [ ] Ao passar de 100%: gravar por voz e **Organizar com IA** param com a mensagem "A IA incluída no plano acabou este mês. Ela volta no dia 1º, ou cadastre sua chave da OpenAI em Configurações → Inteligência artificial." O Dono recebe o e-mail de 100%.

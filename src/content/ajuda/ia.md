@@ -12,7 +12,7 @@ O que acontece conforme o uso sobe:
 
 - **Aos 80%**: aparece uma faixa de aviso no sistema e o Dono recebe um e-mail.
 - **Aos 100%**: gravar por voz e organizar com IA param até o dia 1º do mês seguinte. O Dono recebe outro e-mail. O [agente do WhatsApp](#agente) continua respondendo por mais um tempo.
-- **Perto de 110%**: o agente também para. Se um paciente escrever, ele recebe uma única resposta: "Recebemos sua mensagem, em breve alguém da clínica vai te responder." A conversa fica como não lida para a recepção atender. O Dono recebe o terceiro e-mail.
+- **Aos 110%**: o agente também para, e os áudios que os pacientes mandam pelo WhatsApp deixam de ser transcritos. Se um paciente escrever, ele recebe uma única resposta: "Recebemos sua mensagem, em breve alguém da clínica vai te responder." A conversa fica como não lida para a recepção atender. O Dono recebe o terceiro e-mail.
 
 No dia 1º de cada mês o uso volta a zero e tudo volta a funcionar. Se precisar de mais antes disso, use a sua própria chave.
 
