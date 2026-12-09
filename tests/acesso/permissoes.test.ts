@@ -65,6 +65,7 @@ describe('acessoDaRota', () => {
     expect(acessoDaRota('/configuracoes/agenteX')).toEqual({ modulos: ['configuracoes'] });
     expect(acessoDaRota('/configuracoes/taxas')).toEqual({ modulos: ['configuracoes'] });
     expect(acessoDaRota('/configuracoes/etiquetas')).toEqual({ modulos: ['agenda', 'configuracoes'] });
+    expect(acessoDaRota('/configuracoes/tabela-particular')).toEqual({ modulos: ['configuracoes'] });
     expect(acessoDaRota('/configuracoes')).toEqual({
       modulos: ['configuracoes', 'agente_ia', 'mensagens', 'convenios', 'protese', 'agenda'],
     });

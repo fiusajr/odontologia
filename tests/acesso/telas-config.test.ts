@@ -24,6 +24,7 @@ describe('telas de Configurações em modo somente leitura', () => {
     'app/(dashboard)/configuracoes/clinica/page.tsx',
     'app/(dashboard)/configuracoes/taxas/page.tsx',
     'app/(dashboard)/configuracoes/anamnese/page.tsx',
+    'app/(dashboard)/configuracoes/tabela-particular/page.tsx',
   ])('%s exige configuracoes write para gravar', (arquivo) => {
     expect(ler(arquivo)).toContain("usePode('configuracoes', 'write')")
   })
@@ -39,6 +40,7 @@ describe('telas de Configurações em modo somente leitura', () => {
   it.each([
     'app/(dashboard)/configuracoes/usuarios/page.tsx',
     'app/(dashboard)/configuracoes/cargos/page.tsx',
+    'app/(dashboard)/configuracoes/tabela-particular/page.tsx',
   ])('%s esconde as gravações do Dono com a clínica bloqueada', (arquivo) => {
     expect(ler(arquivo)).toContain('useSomenteLeitura()')
   })

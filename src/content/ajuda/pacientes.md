@@ -66,9 +66,10 @@ Com a [inteligência artificial](#ia) ativa, use **Preencher por voz**: dite ou 
 1. Abra a aba **Tratamentos** e clique em **Novo Tratamento**.
 2. Preencha o **Procedimento** (ex.: Canal), o **Profissional**, a **Data**, o **Valor (R$)** e o **Status**: **Planejado**, **Em andamento**, **Concluído** ou **Cancelado**.
 3. Em **Dentes e faces**, clique nos dentes e escolha as faces (Mesial, Distal, Oclusal / Incisal, Vestibular, Lingual / Palatino ou Toda a superfície).
-4. Se o paciente tem convênio, escolha **Convênio** e busque o procedimento na tabela da operadora. O valor vem da tabela, e o procedimento entra numa guia (veja [Convênios: guias e lotes](#convenios)).
-5. Ao concluir, preencha **Executado em**: essa data é usada na comissão do dentista.
-6. Clique em **Salvar tratamento**.
+4. Se o convênio é **Particular**, o campo **Procedimento** busca na [tabela particular](#tabela-particular): ao escolher, o nome e o valor entram sozinhos. Também dá para digitar um procedimento fora da tabela. Se o item está sem valor na tabela, aparece "valor não definido na tabela" e é preciso digitar o valor para salvar (0 é aceito).
+5. Se o paciente tem convênio, escolha **Convênio** e busque o procedimento na tabela da operadora. O valor vem da tabela, e o procedimento entra numa guia (veja [Convênios: guias e lotes](#convenios)).
+6. Ao concluir, preencha **Executado em**: essa data é usada na comissão do dentista.
+7. Clique em **Salvar tratamento**.
 
 Quando um tratamento é concluído, ele mostra **Material pendente**: clique em **Dar baixa** para tirar do [Estoque](#estoque) o material usado (ou indicar que não usou material). Tratamentos de convênio aparecem também em **Guias**, logo abaixo.
 
