@@ -52,6 +52,7 @@ describe('percentualUsado', () => {
     expect(percentualUsado(1500, 3000)).toBe(50)
     expect(percentualUsado(9999, 3000)).toBe(110)
     expect(percentualUsado(10, 0)).toBe(0)
+    expect(percentualUsado(29, 100)).toBe(29)
   })
 })
 

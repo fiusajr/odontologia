@@ -26,7 +26,8 @@ export function custoCentavos(linhas: ConsumoModelo[], cotacao: number): number 
     const p = PRICES_USD.text[l.model]
     if (p) usd += (l.input_tokens * p.input + l.output_tokens * p.output) / 1_000_000
   }
-  return Math.ceil(usd * cotacao * 100)
+  // arredonda o ruído de ponto flutuante antes do teto, para nunca somar um centavo a mais
+  return Math.ceil(Math.round(usd * cotacao * 100 * 1e6) / 1e6)
 }
 
 export function limiteCentavos(franquiaCentavos: number, uso: UsoIa): number {
@@ -41,7 +42,7 @@ export function marcosAtingidos(usadoCentavos: number, franquiaCentavos: number)
 
 export function percentualUsado(usadoCentavos: number, franquiaCentavos: number): number {
   if (franquiaCentavos <= 0) return 0
-  return Math.min(110, Math.floor((usadoCentavos / franquiaCentavos) * 100))
+  return Math.min(110, Math.floor((usadoCentavos * 100) / franquiaCentavos))
 }
 
 export function evolucoesRestantes(usadoCentavos: number, franquiaCentavos: number, cotacao: number): number {
