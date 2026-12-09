@@ -1,6 +1,8 @@
 import { cookies } from 'next/headers'
 import { Navbar } from '@/components/layout/Navbar'
 import { WhatsAppBanner } from '@/components/mensagens/WhatsAppBanner'
+import { IaFranquiaBanner } from '@/components/ia/IaFranquiaBanner'
+import { AvisoIaIncluida } from '@/components/ia/AvisoIaIncluida'
 import { FaixaSituacao } from '@/components/layout/FaixaSituacao'
 import { FaixaSuporte } from '@/components/layout/FaixaSuporte'
 import { ClinicProvider } from '@/components/layout/ClinicProvider'
@@ -27,6 +29,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <div className="print:hidden">
             <FaixaSituacao />
             <WhatsAppBanner />
+            <IaFranquiaBanner />
+            <AvisoIaIncluida />
           </div>
           <GuardaModulo>{children}</GuardaModulo>
         </main>

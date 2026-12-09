@@ -2,12 +2,16 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, CheckCircle2 } from 'lucide-react'
+import { ChevronLeft, ChevronDown, CheckCircle2 } from 'lucide-react'
+import { textoUsoFranquia } from '@/lib/ia/telaIa'
+import type { AiView } from '@/lib/ia/conexao'
 
 type Tier = 'economico' | 'caprichado'
 
 interface View {
   conectado: boolean
+  chavePropria: boolean
+  franquia: AiView['franquia']
   last4: string | null
   modelTier: Tier
   vozComando: boolean
@@ -37,6 +41,7 @@ export default function IaConfigPage() {
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [mostrarChave, setMostrarChave] = useState(false)
   const [confirmVoz, setConfirmVoz] = useState(false)
   const [vozBusy, setVozBusy] = useState(false)
   const [vozError, setVozError] = useState('')
@@ -65,7 +70,7 @@ export default function IaConfigPage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
-    if (!view?.conectado && !apiKey.trim()) { setError('Informe a chave da OpenAI.'); return }
+    if (!view?.chavePropria && !apiKey.trim()) { setError('Informe a chave da OpenAI.'); return }
     setBusy(true)
     setError('')
     try {
@@ -159,69 +164,104 @@ export default function IaConfigPage() {
         </div>
       ) : view !== null && (
         <div className="space-y-4">
-          <form onSubmit={handleSave} className="bg-white rounded-xl border border-linha p-5 space-y-4">
-            <p className="text-sm font-semibold text-tinta">Chave da OpenAI</p>
+          {!view.chavePropria && view.franquia && (
+            <div className="bg-white rounded-xl border border-linha p-5 space-y-3">
+              <p className="text-sm font-semibold text-tinta">IA incluída no plano</p>
+              {view.franquia.incluida && (
+                <div role="progressbar" aria-label="Uso da IA incluída no plano" aria-valuemin={0} aria-valuemax={100}
+                  aria-valuenow={Math.min(view.franquia.percentual, 100)}
+                  className="h-2 rounded-full bg-linha overflow-hidden">
+                  <div className={`h-full rounded-full ${view.franquia.percentual >= 100 ? 'bg-destructive' : view.franquia.percentual >= 80 ? 'bg-warning' : 'bg-petroleo'}`}
+                    style={{ width: `${Math.min(view.franquia.percentual, 100)}%` }} />
+                </div>
+              )}
+              <p className="text-sm text-tinta-2">{textoUsoFranquia(view.franquia)}</p>
+            </div>
+          )}
 
-            {view.conectado && (
-              <p className="flex items-center gap-1.5 text-sm text-[#10B981] font-medium">
-                <CheckCircle2 className="w-4 h-4" />
-                Conectado · chave sk-…{view.last4}
-              </p>
+          <form onSubmit={handleSave} className="bg-white rounded-xl border border-linha p-5 space-y-4">
+            {view.chavePropria ? (
+              <>
+                <p className="text-sm font-semibold text-tinta">Chave da OpenAI</p>
+                <p className="flex items-center gap-1.5 text-sm text-[#10B981] font-medium">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Conectado · chave sk-…{view.last4}
+                </p>
+              </>
+            ) : (
+              <button type="button" onClick={() => setMostrarChave(v => !v)} aria-expanded={mostrarChave}
+                className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold text-tinta">
+                Usar minha própria chave da OpenAI (opcional)
+                <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${mostrarChave ? 'rotate-180' : ''}`} />
+              </button>
             )}
 
-            <div>
-              <label htmlFor="ia-chave" className="block text-sm font-medium text-tinta mb-1">
-                {view.conectado ? 'Trocar a chave (opcional)' : 'Chave de API'}
-              </label>
-              <input id="ia-chave" type="password" value={apiKey} onChange={e => setApiKey(e.target.value)}
-                autoComplete="off" placeholder="Cole aqui a chave da OpenAI"
-                disabled={busy} className={inputCls} />
-            </div>
+            {(view.chavePropria || mostrarChave) && (
+              <>
+                {!view.chavePropria && (
+                  <p className="text-xs text-tinta-3">
+                    Com a sua chave não há limite de uso: a OpenAI cobra direto da clínica. Também libera o modelo
+                    &quot;Mais caprichado&quot;.
+                  </p>
+                )}
 
-            <div>
-              <label htmlFor="ia-modelo" className="block text-sm font-medium text-tinta mb-1">Modelo para organizar</label>
-              <select id="ia-modelo" value={tier} onChange={e => setTier(e.target.value as Tier)}
-                disabled={busy} className={inputCls}>
-                <option value="economico">Econômico (padrão)</option>
-                <option value="caprichado">Mais caprichado</option>
-              </select>
-            </div>
-
-            {error && <p role="alert" className={errCls}>{error}</p>}
-
-            <div className="flex items-center gap-2">
-              <button type="submit" disabled={busy} className={primaryBtn}>
-                {busy ? 'Salvando...' : 'Salvar'}
-              </button>
-              {view.conectado && !confirmRemove && (
-                <button type="button" disabled={busy} onClick={() => setConfirmRemove(true)}
-                  className="h-10 px-4 rounded-lg border border-red-200 text-red-600 text-sm font-medium hover:bg-red-50 disabled:opacity-50">
-                  Remover
-                </button>
-              )}
-              {saved && (
-                <span className="flex items-center gap-1.5 text-sm text-[#10B981] font-medium">
-                  <CheckCircle2 className="w-4 h-4" /> Salvo
-                </span>
-              )}
-            </div>
-
-            {confirmRemove && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 space-y-2">
-                <p className="text-sm text-red-700">
-                  Remover a chave? Gravar e organizar com IA deixam de funcionar até cadastrar outra chave.
-                </p>
-                <div className="flex gap-2">
-                  <button type="button" onClick={handleRemove} disabled={busy}
-                    className="h-9 px-4 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 disabled:opacity-50">
-                    {busy ? 'Removendo...' : 'Sim, remover'}
-                  </button>
-                  <button type="button" onClick={() => setConfirmRemove(false)} disabled={busy}
-                    className="h-9 px-4 rounded-lg border border-linha text-sm text-tinta-2 hover:bg-porcelana disabled:opacity-50">
-                    Cancelar
-                  </button>
+                <div>
+                  <label htmlFor="ia-chave" className="block text-sm font-medium text-tinta mb-1">
+                    {view.chavePropria ? 'Trocar a chave (opcional)' : 'Chave de API'}
+                  </label>
+                  <input id="ia-chave" type="password" value={apiKey} onChange={e => setApiKey(e.target.value)}
+                    autoComplete="off" placeholder="Cole aqui a chave da OpenAI"
+                    disabled={busy} className={inputCls} />
                 </div>
-              </div>
+
+                {view.chavePropria && (
+                  <div>
+                    <label htmlFor="ia-modelo" className="block text-sm font-medium text-tinta mb-1">Modelo para organizar</label>
+                    <select id="ia-modelo" value={tier} onChange={e => setTier(e.target.value as Tier)}
+                      disabled={busy} className={inputCls}>
+                      <option value="economico">Econômico (padrão)</option>
+                      <option value="caprichado">Mais caprichado</option>
+                    </select>
+                  </div>
+                )}
+
+                {error && <p role="alert" className={errCls}>{error}</p>}
+
+                <div className="flex items-center gap-2">
+                  <button type="submit" disabled={busy} className={primaryBtn}>
+                    {busy ? 'Salvando...' : 'Salvar'}
+                  </button>
+                  {view.chavePropria && !confirmRemove && (
+                    <button type="button" disabled={busy} onClick={() => setConfirmRemove(true)}
+                      className="h-10 px-4 rounded-lg border border-red-200 text-red-600 text-sm font-medium hover:bg-red-50 disabled:opacity-50">
+                      Remover
+                    </button>
+                  )}
+                  {saved && (
+                    <span className="flex items-center gap-1.5 text-sm text-[#10B981] font-medium">
+                      <CheckCircle2 className="w-4 h-4" /> Salvo
+                    </span>
+                  )}
+                </div>
+
+                {confirmRemove && (
+                  <div className="bg-red-50 border border-red-200 rounded-lg p-3 space-y-2">
+                    <p className="text-sm text-red-700">
+                      Remover a chave? A clínica volta a usar a IA incluída no plano.
+                    </p>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={handleRemove} disabled={busy}
+                        className="h-9 px-4 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 disabled:opacity-50">
+                        {busy ? 'Removendo...' : 'Sim, remover'}
+                      </button>
+                      <button type="button" onClick={() => setConfirmRemove(false)} disabled={busy}
+                        className="h-9 px-4 rounded-lg border border-linha text-sm text-tinta-2 hover:bg-porcelana disabled:opacity-50">
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </form>
 
@@ -288,19 +328,23 @@ export default function IaConfigPage() {
                 <dt className="text-tinta-3">Comandos de voz</dt>
                 <dd className="text-tinta font-medium">{fmtNum(view.usoMes.comandos)}</dd>
               </div>
-              <div>
-                <dt className="text-tinta-3">Custo estimado</dt>
-                <dd className="text-tinta font-medium">US$ {view.usoMes.estimatedUsd.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</dd>
-              </div>
+              {view.chavePropria && (
+                <div>
+                  <dt className="text-tinta-3">Custo estimado</dt>
+                  <dd className="text-tinta font-medium">US$ {view.usoMes.estimatedUsd.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</dd>
+                </div>
+              )}
             </dl>
-            <p className="text-xs text-tinta-3">Estimativa; o valor real é o da fatura da OpenAI.</p>
+            {view.chavePropria && <p className="text-xs text-tinta-3">Estimativa; o valor real é o da fatura da OpenAI.</p>}
           </div>
 
-          <p className="text-xs text-tinta-3 bg-porcelana-2 border border-linha rounded-lg px-3 py-2">
-            Por padrão, segundo a política da OpenAI para a API, os dados enviados não são usados para treinar
-            modelos. Para atender à LGPD, a clínica deve aceitar o contrato de tratamento de dados (DPA) da OpenAI
-            na conta dela.
-          </p>
+          {view.chavePropria && (
+            <p className="text-xs text-tinta-3 bg-porcelana-2 border border-linha rounded-lg px-3 py-2">
+              Por padrão, segundo a política da OpenAI para a API, os dados enviados não são usados para treinar
+              modelos. Para atender à LGPD, a clínica deve aceitar o contrato de tratamento de dados (DPA) da OpenAI
+              na conta dela.
+            </p>
+          )}
           <p className="text-xs text-tinta-3 bg-porcelana-2 border border-linha rounded-lg px-3 py-2">
             &quot;Ditar&quot; usa o serviço de voz do navegador ou do celular (Google ou Apple) e pode enviar o áudio a
             eles. Para mais controle, prefira &quot;Gravar&quot;, que usa a OpenAI, coberta pelo DPA da clínica.
