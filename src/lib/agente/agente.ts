@@ -1,5 +1,6 @@
 import type { Conversation } from '@/types'
-import type { AiClient } from '@/lib/ia/openai'
+import type { AiAcesso } from '@/lib/ia/conexao'
+import { mesDe, type AiFonte } from '@/lib/ia/franquia'
 import { AiError } from '@/lib/ia/erros'
 import type { UsageRow } from '@/lib/ia/uso'
 import type { Modulo } from '@/lib/acesso/modulos'
@@ -49,7 +50,11 @@ export interface AgentDeps {
   nextAppointments(clinicId: string, patientId: string, now: Date): Promise<ConsultaFutura[]>
   history(clinicId: string, phone: string): Promise<HistoryItem[]>
   agentRepliesSince(conversationId: string, since: Date): Promise<number>
-  getAi(clinicId: string): Promise<{ client: AiClient; model: string } | null>
+  getAi(clinicId: string): Promise<AiAcesso>
+  /** Marca que o aviso de IA pausada já foi dado neste mês; false se já tinha sido. */
+  reservarAvisoPausa(conversationId: string, mes: string): Promise<boolean>
+  /** Desfaz a reserva do mês quando o aviso não saiu, para a próxima mensagem tentar de novo. */
+  liberarAvisoPausa(conversationId: string, mes: string): Promise<void>
   setHandler(conversationId: string, handler: 'agent' | 'human', reason: string | null): Promise<void>
   setContactName(conversationId: string, name: string): Promise<void>
   markUnread(conversationId: string): Promise<void>
@@ -60,14 +65,16 @@ export interface AgentDeps {
 }
 
 export type AgentResult =
-  | 'superseded' | 'missing' | 'disabled' | 'human' | 'opt_out' | 'no_key'
+  | 'superseded' | 'missing' | 'disabled' | 'human' | 'opt_out' | 'no_key' | 'paused'
   | 'limit' | 'error' | 'replied' | 'named' | 'handed_off'
   | 'offered' | 'booked' | 'rescheduled' | 'cancelled_appt'
 
+export const TEXTO_IA_PAUSADA = 'Recebemos sua mensagem, em breve alguém da clínica vai te responder.'
+
 const DAY_MS = 24 * 3_600_000
 
-function usageRow(model: string, ok: boolean, input: number | null, output: number | null): UsageRow {
-  return { kind: 'agente', model, audio_seconds: null, input_tokens: input, output_tokens: output, ok }
+function usageRow(model: string, ok: boolean, input: number | null, output: number | null, fonte: AiFonte): UsageRow {
+  return { kind: 'agente', model, audio_seconds: null, input_tokens: input, output_tokens: output, ok, fonte }
 }
 
 function contextoAgenda(clinic: AgentClinic, ofertas: Oferta[]) {
@@ -162,14 +169,33 @@ export async function runAgent(
   }
 
   const ai = await deps.getAi(conv.clinic_id)
-  if (!ai) {
+  if (!ai.ok) {
     await deps.markUnread(conv.id)
-    return 'no_key'
+    if (ai.motivo === 'sem_ia') return 'no_key'
+    // Franquia esgotada: avisa o paciente uma única vez por mês e deixa para a equipe.
+    const mes = mesDe(now())
+    if (await deps.reservarAvisoPausa(conv.id, mes)) {
+      let enviado = false
+      try {
+        enviado = await deps.sendAgentMessage(conv, TEXTO_IA_PAUSADA)
+        if (!enviado) console.error('[agente] falha no aviso de pausa: não enviado')
+      } catch (e) {
+        console.error('[agente] falha no aviso de pausa:', e instanceof Error ? e.name : 'erro')
+      }
+      if (!enviado) {
+        try {
+          await deps.liberarAvisoPausa(conv.id, mes)
+        } catch (e) {
+          console.error('[agente] falha ao liberar o aviso de pausa:', e instanceof Error ? e.name : 'erro')
+        }
+      }
+    }
+    return 'paused'
   }
 
   const fail = async (input: number | null = null, output: number | null = null): Promise<AgentResult> => {
     await deps.markUnread(conv.id)
-    await deps.recordUsage(conv.clinic_id, usageRow(ai.model, false, input, output))
+    await deps.recordUsage(conv.clinic_id, usageRow(ai.model, false, input, output, ai.fonte))
     return 'error'
   }
 
@@ -205,6 +231,7 @@ export async function runAgent(
     decision = validateAgentOutput(out.data)
   } catch (e) {
     console.error('[agente] falha na IA:', e instanceof AiError ? e.kind : 'erro')
+    if (ai.fonte === 'plataforma' && e instanceof AiError) console.error('[ia] chave da plataforma falhou:', e.kind)
     return fail()
   }
   if (!decision) return fail(inputTokens, outputTokens)
@@ -212,12 +239,12 @@ export async function runAgent(
   // A recepção pode ter assumido a conversa enquanto a IA pensava.
   const fresh = await deps.loadConversation(conv.id)
   if (!fresh || fresh.handler !== 'agent') {
-    await deps.recordUsage(conv.clinic_id, usageRow(ai.model, true, inputTokens, outputTokens))
+    await deps.recordUsage(conv.clinic_id, usageRow(ai.model, true, inputTokens, outputTokens, ai.fonte))
     return 'human'
   }
   // O paciente pode ter mandado outra mensagem: a execução dela responde por todas.
   if ((await deps.latestIncomingId(conv.id)) !== messageId) {
-    await deps.recordUsage(conv.clinic_id, usageRow(ai.model, true, inputTokens, outputTokens))
+    await deps.recordUsage(conv.clinic_id, usageRow(ai.model, true, inputTokens, outputTokens, ai.fonte))
     return 'superseded'
   }
 
@@ -246,7 +273,7 @@ export async function runAgent(
   }
   if (!sent) return fail(inputTokens, outputTokens)
 
-  await deps.recordUsage(conv.clinic_id, usageRow(ai.model, true, inputTokens, outputTokens))
+  await deps.recordUsage(conv.clinic_id, usageRow(ai.model, true, inputTokens, outputTokens, ai.fonte))
   if (agenda) {
     if (agenda.handoff) {
       await deps.setHandler(conv.id, 'human', agenda.handoff)
@@ -272,9 +299,9 @@ export async function simulateAgent(
   clinicId: string,
   texto: string,
   now: Date,
-): Promise<(AgentDecision & { ofertas?: Oferta[] }) | 'no_key'> {
+): Promise<(AgentDecision & { ofertas?: Oferta[] }) | 'no_key' | 'sem_franquia'> {
   const ai = await deps.getAi(clinicId)
-  if (!ai) return 'no_key'
+  if (!ai.ok) return ai.motivo === 'sem_ia' ? 'no_key' : 'sem_franquia'
   const clinic = await deps.loadClinic(clinicId)
   const user = buildAgentContext({
     clinic: contextClinic(clinic),
@@ -290,11 +317,11 @@ export async function simulateAgent(
       model: ai.model, schema: AgentOutputSchema, name: 'agente', system: AGENT_SYSTEM, user,
     })
   } catch (e) {
-    await deps.recordUsage(clinicId, usageRow(ai.model, false, null, null))
+    await deps.recordUsage(clinicId, usageRow(ai.model, false, null, null, ai.fonte))
     throw e
   }
   const decision = validateAgentOutput(out.data)
-  await deps.recordUsage(clinicId, usageRow(ai.model, !!decision, out.inputTokens, out.outputTokens))
+  await deps.recordUsage(clinicId, usageRow(ai.model, !!decision, out.inputTokens, out.outputTokens, ai.fonte))
   if (!decision) throw new AiError('bad_output')
   if (decision.acao !== 'buscar_horarios') return decision
 

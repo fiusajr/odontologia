@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextResponse } from 'next/server'
 import { fakeAdmin, type Query } from '../fakeSupabase'
 import { validarPlano, planoVazio } from '@/lib/plataforma/planos'
+import { colunasDoPlano } from '@/lib/plataforma/clinicasRepo'
 
 const estado = vi.hoisted(() => ({ admin: null as unknown }))
 vi.mock('@/lib/plataforma/admin', async (orig) => ({
@@ -18,11 +19,31 @@ import { PATCH } from '@/app/api/admin/planos/[id]/route'
 const PID = '11111111-1111-4111-8111-111111111111'
 const base = { nome: 'Básico', precoCentavos: 9900 }
 
+describe('franquia de IA do plano', () => {
+  it('ausente no completo vira 0; aceita valor e limites', () => {
+    const r = validarPlano({ nome: 'A', precoCentavos: 100 }, {})
+    expect(r.ok && r.input.franquiaIaCentavos).toBe(0)
+    const v = validarPlano({ nome: 'A', precoCentavos: 100, franquiaIaCentavos: 3000 }, {})
+    expect(v.ok && v.input.franquiaIaCentavos).toBe(3000)
+    expect(validarPlano({ nome: 'A', precoCentavos: 100, franquiaIaCentavos: 10_000_000 }, {}).ok).toBe(true)
+  })
+  it.each([[-1], [1.5], ['30'], [10_000_001]])('rejeita %j', (v) => {
+    expect(validarPlano({ nome: 'A', precoCentavos: 100, franquiaIaCentavos: v }, {})).toEqual({ ok: false, error: 'Franquia de IA inválida.' })
+  })
+  it('parcial sem o campo não o inclui', () => {
+    const r = validarPlano({ ativo: false }, { parcial: true })
+    expect(r.ok && 'franquiaIaCentavos' in r.input).toBe(false)
+  })
+  it('colunasDoPlano mapeia para ai_allowance_cents', () => {
+    expect(colunasDoPlano({ franquiaIaCentavos: 3000 })).toEqual({ ai_allowance_cents: 3000 })
+  })
+})
+
 describe('validarPlano', () => {
   it('completo: aplica padrões', () => {
     expect(validarPlano(base, {})).toEqual({
       ok: true,
-      input: { nome: 'Básico', precoCentavos: 9900, descricao: '', maxProfissionais: null, diasTeste: 14, modulos: [], publico: false, ativo: true, ordem: 0 },
+      input: { nome: 'Básico', precoCentavos: 9900, franquiaIaCentavos: 0, descricao: '', maxProfissionais: null, diasTeste: 14, modulos: [], publico: false, ativo: true, ordem: 0 },
     })
   })
   it('aceita portal_paciente como módulo de plano', () => {
@@ -70,12 +91,12 @@ const corpo = (q: Query | undefined, op: string) => q?.calls.find((c) => c[0] ==
 describe('GET /api/admin/planos', () => {
   it('lista com contagem de clínicas', async () => {
     const { admin } = fakeAdmin((q) => {
-      if (q.table === 'plans') return { data: [{ id: PID, name: 'Básico', description: null, price_cents: 9900, max_professionals: null, trial_days: 14, modules: ['estoque'], public: true, active: true, sort_order: 1 }], error: null }
+      if (q.table === 'plans') return { data: [{ id: PID, name: 'Básico', description: null, price_cents: 9900, ai_allowance_cents: 3000, max_professionals: null, trial_days: 14, modules: ['estoque'], public: true, active: true, sort_order: 1 }], error: null }
       return { data: [{ plan_id: PID }, { plan_id: PID }, { plan_id: null }], error: null }
     })
     estado.admin = admin
     const r = await GET()
-    expect(await r.json()).toEqual({ planos: [{ id: PID, nome: 'Básico', descricao: '', precoCentavos: 9900, maxProfissionais: null, diasTeste: 14, modulos: ['estoque'], publico: true, ativo: true, ordem: 1, clinicas: 2 }] })
+    expect(await r.json()).toEqual({ planos: [{ id: PID, nome: 'Básico', descricao: '', precoCentavos: 9900, franquiaIaCentavos: 3000, maxProfissionais: null, diasTeste: 14, modulos: ['estoque'], publico: true, ativo: true, ordem: 1, clinicas: 2 }] })
   })
 })
 

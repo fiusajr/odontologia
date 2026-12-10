@@ -21,7 +21,7 @@ import {
   truncateIncoming,
 } from '@/lib/agente/conversa'
 import { upsertConversation } from '@/lib/agente/repo'
-import { getAiForClinic } from '@/lib/ia/conexao'
+import { obterIa } from '@/lib/ia/conexao'
 import { TRANSCRIBE_MODEL, WA_AI_OPTIONS } from '@/lib/ia/modelos'
 import { createAiDeps, recordUsage } from '@/lib/ia/repo'
 import type { Modulo } from '@/lib/acesso/modulos'
@@ -488,9 +488,9 @@ export function createSupabaseIncomingDeps(admin: SupabaseClient = createAdminCl
     },
 
     async transcribeAudio(clinicId, instance, token, media, seconds) {
-      const ai = await getAiForClinic(clinicId, createAiDeps(admin, WA_AI_OPTIONS))
-      if (!ai) return { ok: false, reason: 'no_key' }
-      const uso = { kind: 'transcricao_whatsapp' as const, model: TRANSCRIBE_MODEL, audio_seconds: seconds, input_tokens: null, output_tokens: null }
+      const ai = await obterIa(clinicId, createAiDeps(admin, WA_AI_OPTIONS), 'whatsapp')
+      if (!ai.ok) return { ok: false, reason: 'no_key' }
+      const uso = { kind: 'transcricao_whatsapp' as const, model: TRANSCRIBE_MODEL, audio_seconds: seconds, input_tokens: null, output_tokens: null, fonte: ai.fonte }
       // Falha ao registrar o uso não pode descartar a transcrição nem derrubar o webhook.
       const record = async (ok: boolean) => {
         try {
@@ -499,11 +499,19 @@ export function createSupabaseIncomingDeps(admin: SupabaseClient = createAdminCl
           console.error('[webhook] falha ao registrar uso:', e instanceof Error ? e.name : 'erro')
         }
       }
+      let file: File
       try {
         const { bytes, mimetype } = await getProvider().getAudio(instance, token, media)
         const type = mimetype.split(';')[0].trim() || 'audio/ogg'
         const ext = type.includes('mp4') || type.includes('m4a') ? 'm4a' : type.includes('mpeg') ? 'mp3' : type.includes('webm') ? 'webm' : 'ogg'
-        const text = await ai.client.transcribe(new File([bytes as BlobPart], `audio.${ext}`, { type }))
+        file = new File([bytes as BlobPart], `audio.${ext}`, { type })
+      } catch (err) {
+        // A OpenAI não foi chamada: não há uso a registrar.
+        console.error('[webhook] falha ao baixar o áudio:', err instanceof Error ? err.message : 'erro')
+        return { ok: false, reason: 'failed' }
+      }
+      try {
+        const text = await ai.client.transcribe(file)
         await record(true)
         return { ok: true, text }
       } catch (err) {

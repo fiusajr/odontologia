@@ -3,10 +3,10 @@ import { fakeAdmin } from '../fakeSupabase'
 
 const mocks = vi.hoisted(() => ({
   createAiDeps: vi.fn(() => ({ marker: 'aiDeps' })),
-  getAiForClinic: vi.fn(async () => null),
+  obterIa: vi.fn(async () => ({ ok: false, motivo: 'sem_ia' })),
 }))
 vi.mock('@/lib/ia/repo', () => ({ createAiDeps: mocks.createAiDeps, recordUsage: vi.fn() }))
-vi.mock('@/lib/ia/conexao', () => ({ getAiForClinic: mocks.getAiForClinic }))
+vi.mock('@/lib/ia/conexao', () => ({ obterIa: mocks.obterIa }))
 
 import { createAgentDeps, upsertConversation } from '@/lib/agente/repo'
 
@@ -44,11 +44,32 @@ describe('upsertConversation', () => {
 })
 
 describe('createAgentDeps', () => {
+  it('reservarAvisoPausa só atualiza se o mês ainda não foi avisado', async () => {
+    const { admin, queries } = fakeAdmin(() => ({ data: [{ id: 'c1' }], error: null }))
+    expect(await createAgentDeps(admin).reservarAvisoPausa('c1', '2026-11')).toBe(true)
+    const calls = queries[0].calls
+    expect(calls).toContainEqual(['update', { ai_paused_notice_month: '2026-11' }])
+    expect(calls).toContainEqual(['or', 'ai_paused_notice_month.is.null,ai_paused_notice_month.neq.2026-11'])
+  })
+  it('reservarAvisoPausa devolve false quando nenhuma linha muda', async () => {
+    const { admin } = fakeAdmin(() => ({ data: [], error: null }))
+    expect(await createAgentDeps(admin).reservarAvisoPausa('c1', '2026-11')).toBe(false)
+  })
+
+  it('liberarAvisoPausa zera o mês só se ainda for o reservado', async () => {
+    const { admin, queries } = fakeAdmin(() => ({ data: null, error: null }))
+    await createAgentDeps(admin).liberarAvisoPausa('c1', '2026-11')
+    const calls = queries[0].calls
+    expect(calls).toContainEqual(['update', { ai_paused_notice_month: null }])
+    expect(calls).toContainEqual(['eq', 'id', 'c1'])
+    expect(calls).toContainEqual(['eq', 'ai_paused_notice_month', '2026-11'])
+  })
+
   it('getAi usa timeout de 20 s e sem novas tentativas', async () => {
     const { admin } = fakeAdmin()
     await createAgentDeps(admin).getAi('k1')
     expect(mocks.createAiDeps).toHaveBeenCalledWith(admin, { timeoutMs: 20_000, maxRetries: 0 })
-    expect(mocks.getAiForClinic).toHaveBeenCalledWith('k1', { marker: 'aiDeps' })
+    expect(mocks.obterIa).toHaveBeenCalledWith('k1', { marker: 'aiDeps' }, 'whatsapp')
   })
 
   it('history mascara cobranças e orçamentos', async () => {

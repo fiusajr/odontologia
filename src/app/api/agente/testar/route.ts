@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { withClinic } from '@/lib/ia/rotas'
-import { NO_KEY_ERROR } from '@/lib/ia/erros'
+import { respostaSemIa } from '@/lib/ia/erros'
 import { simulateAgent } from '@/lib/agente/agente'
 import { MAX_INCOMING_CHARS } from '@/lib/agente/conversa'
 import { createAgentDeps } from '@/lib/agente/repo'
@@ -17,7 +17,8 @@ export async function POST(req: NextRequest) {
   return withClinic('agente testar', { modulo: 'agente_ia', nivel: 'write' }, async ({ clinicId, admin }) => {
     if (!texto || texto.length > MAX_INCOMING_CHARS) return { status: 422, body: { error: 'Mensagem vazia ou longa demais' } }
     const r = await simulateAgent(createAgentDeps(admin), clinicId, texto, new Date())
-    if (r === 'no_key') return { status: NO_KEY_ERROR.status, body: { error: NO_KEY_ERROR.error } }
+    if (r === 'no_key') return respostaSemIa('sem_ia')
+    if (r === 'sem_franquia') return respostaSemIa('franquia_esgotada')
     const d = r as Record<string, unknown> & { ofertas?: Oferta[] }
     let tz = 'America/Sao_Paulo'
     if (d.ofertas?.length) {

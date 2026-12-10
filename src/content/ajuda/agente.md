@@ -5,7 +5,7 @@ O agente é um assistente que responde os pacientes no WhatsApp: tira dúvidas c
 ## Antes de começar
 
 - WhatsApp conectado em [Mensagens automáticas](#config-mensagens).
-- Chave da OpenAI cadastrada em [Inteligência artificial](#ia).
+- IA disponível: ela já vem incluída no plano, ou use a sua chave da OpenAI em [Inteligência artificial](#ia).
 - Horários de cada dentista em [Profissionais](#profissionais) (opção **Aceita marcação online (WhatsApp e portal)**).
 
 Enquanto faltar algo, a tela mostra "Para ligar o agente, falta:" com o que precisa ser feito.

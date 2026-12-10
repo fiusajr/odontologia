@@ -9,17 +9,17 @@ import { planoVazio } from '@/lib/plataforma/planos'
 import { formatarCentavos, reaisParaCentavos, rotuloLimite } from '@/lib/plataforma/formatoAdmin'
 
 type Plano = {
-  id: string; nome: string; descricao: string; precoCentavos: number; maxProfissionais: number | null
+  id: string; nome: string; descricao: string; precoCentavos: number; franquiaIaCentavos: number; maxProfissionais: number | null
   diasTeste: number; modulos: ModuloDePlano[]; publico: boolean; ativo: boolean; ordem: number; clinicas: number
 }
 
 type Form = {
-  id: string | null; nome: string; descricao: string; preco: string; max: string; diasTeste: string
+  id: string | null; nome: string; descricao: string; preco: string; franquiaIa: string; max: string; diasTeste: string
   ordem: string; modulos: ModuloDePlano[]; publico: boolean; ativo: boolean
 }
 
 const VAZIO: Form = {
-  id: null, nome: '', descricao: '', preco: '', max: '', diasTeste: '14', ordem: '0',
+  id: null, nome: '', descricao: '', preco: '', franquiaIa: '0', max: '', diasTeste: '14', ordem: '0',
   modulos: planoVazio().modulos, publico: true, ativo: true,
 }
 
@@ -27,7 +27,7 @@ const reais = (c: number) => (c / 100).toFixed(2).replace('.', ',')
 
 function doPlano(p: Plano): Form {
   return {
-    id: p.id, nome: p.nome, descricao: p.descricao, preco: reais(p.precoCentavos),
+    id: p.id, nome: p.nome, descricao: p.descricao, preco: reais(p.precoCentavos), franquiaIa: reais(p.franquiaIaCentavos),
     max: p.maxProfissionais === null ? '' : String(p.maxProfissionais), diasTeste: String(p.diasTeste),
     ordem: String(p.ordem), modulos: p.modulos, publico: p.publico, ativo: p.ativo,
   }
@@ -54,6 +54,8 @@ export function PlanosClient() {
     if (!form) return
     const precoCentavos = reaisParaCentavos(form.preco)
     if (precoCentavos === null) { setErro('Preço inválido. Use o formato 99,90.'); return }
+    const franquiaIaCentavos = reaisParaCentavos(form.franquiaIa)
+    if (franquiaIaCentavos === null) { setErro('Franquia de IA inválida. Use o formato 30,00.'); return }
     const max = form.max.trim()
     if (max !== '' && !/^\d+$/.test(max)) { setErro('Máximo de dentistas deve ser vazio (sem limite) ou um número inteiro.'); return }
     const dias = form.diasTeste.trim()
@@ -61,7 +63,7 @@ export function PlanosClient() {
     if (!/^\d+$/.test(dias)) { setErro('Dias de teste deve ser um número inteiro.'); return }
     if (!/^-?\d+$/.test(ordem)) { setErro('Ordem deve ser um número inteiro.'); return }
     const corpo = {
-      nome: form.nome, descricao: form.descricao, precoCentavos,
+      nome: form.nome, descricao: form.descricao, precoCentavos, franquiaIaCentavos,
       maxProfissionais: max === '' ? null : Number(max), diasTeste: Number(dias), ordem: Number(ordem),
       modulos: form.modulos.filter((m) => !MODULOS_ESSENCIAIS.includes(m as Modulo)),
       publico: form.publico, ativo: form.ativo,
@@ -134,6 +136,10 @@ export function PlanosClient() {
             </label>
             <label className="text-sm text-tinta-2">Preço mensal (R$)
               <input value={form.preco} onChange={(e) => setForm({ ...form, preco: e.target.value })} inputMode="decimal" placeholder="99,90" className={inputCls} />
+            </label>
+            <label className="text-sm text-tinta-2">Franquia de IA (R$/mês)
+              <input value={form.franquiaIa} onChange={(e) => setForm({ ...form, franquiaIa: e.target.value })} inputMode="decimal" placeholder="30,00" className={inputCls} />
+              <span className="block text-xs text-tinta-3 mt-1">0 = sem IA incluída</span>
             </label>
             <label className="text-sm text-tinta-2">Máximo de dentistas
               <input value={form.max} onChange={(e) => setForm({ ...form, max: e.target.value })} inputMode="numeric" placeholder="Vazio = sem limite" className={inputCls} />
