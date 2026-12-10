@@ -4,7 +4,7 @@ import { getAcesso, type Acesso } from '@/lib/auth/currentClinic'
 import { mensagemDeRecusa, permitido, type Exigencia } from '@/lib/acesso/rota'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isUuid } from './uuid'
-import { AiError, aiErrorResponse } from './erros'
+import { AiError, IA_INDISPONIVEL } from './erros'
 
 const INTERNAL = { error: 'Erro interno. Tente novamente.' }
 
@@ -31,9 +31,10 @@ export async function withClinic(
     const r = await run({ clinicId: current.clinicId, userId: current.userId, admin: createAdminClient(), acesso: current })
     return NextResponse.json(r.body, { status: r.status })
   } catch (e) {
+    // As rotas tratam a falha da IA com a fonte (falhaDaIa); aqui só chega a que escapou, sem fonte conhecida.
     if (e instanceof AiError) {
-      const r = aiErrorResponse(e.kind)
-      return NextResponse.json({ error: r.error }, { status: r.status })
+      console.error(`[ia/${label}] falha da IA:`, e.kind)
+      return NextResponse.json({ error: IA_INDISPONIVEL }, { status: 503 })
     }
     console.error(`[ia/${label}] falha:`, (e as Error).message)
     return NextResponse.json(INTERNAL, { status: 500 })

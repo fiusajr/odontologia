@@ -265,7 +265,7 @@ export default function AgenteConfigPage() {
                       <li>conectar o WhatsApp em <Link href="/configuracoes/mensagens" className={linkCls}>Configurações de mensagens</Link></li>
                     )}
                     {!view.iaConectada && (
-                      <li>cadastrar a chave da OpenAI em <Link href="/configuracoes/ia" className={linkCls}>Inteligência artificial</Link></li>
+                      <li>a IA não está incluída no seu plano: cadastrar a chave da OpenAI em <Link href="/configuracoes/ia" className={linkCls}>Inteligência artificial</Link></li>
                     )}
                   </ul>
                 </div>

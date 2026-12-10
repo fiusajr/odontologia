@@ -342,7 +342,8 @@ describe.each(['2026-11-06-evolucao-por-voz.sql', 'schema.sql'])('%s evolucao-po
 
   it('cria ai_connections e ai_usage como na especificação', () => {
     expect(sql).toMatch(/CREATE TABLE (IF NOT EXISTS )?ai_connections \(\s+clinic_id\s+UUID PRIMARY KEY REFERENCES clinics\(id\) ON DELETE CASCADE,/)
-    expect(sql).toMatch(/api_key_last4 TEXT NOT NULL,/)
+    // a chave própria passou a ser opcional no schema.sql (2026-12-09-ia-incluida.sql)
+    expect(sql).toMatch(file === 'schema.sql' ? /api_key_last4 TEXT,/ : /api_key_last4 TEXT NOT NULL,/)
     expect(sql).toContain("CHECK (model_tier IN ('economico','caprichado'))")
     expect(sql).toMatch(/CREATE TABLE (IF NOT EXISTS )?ai_usage \(/)
     expect(sql).toContain("CHECK (kind IN ('transcricao','evolucao','anamnese'))")

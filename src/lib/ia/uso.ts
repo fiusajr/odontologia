@@ -1,8 +1,10 @@
 import { PRICES_USD } from './modelos'
+import type { AiFonte } from './franquia'
 import { todayYmd, zonedDateTime } from '@/lib/messaging/time'
 
 const TZ = 'America/Sao_Paulo'
 
+/** Linha de ai_usage. A fonte é obrigatória: o uso da plataforma nunca pode ser gravado como da clínica. */
 export type UsageRow = {
   kind: 'transcricao' | 'evolucao' | 'anamnese' | 'agente' | 'transcricao_whatsapp' | 'comando'
   model: string
@@ -10,9 +12,10 @@ export type UsageRow = {
   input_tokens: number | null
   output_tokens: number | null
   ok: boolean
+  fonte: AiFonte
 }
 
-export function summarizeUsage(rows: UsageRow[]): {
+export function summarizeUsage(rows: Omit<UsageRow, 'fonte'>[]): {
   audioMinutes: number
   transcricoes: number
   evolucoes: number

@@ -1,11 +1,15 @@
 import type { NextRequest } from 'next/server'
 import { withClinic } from '@/lib/ia/rotas'
-import { getAiForClinic } from '@/lib/ia/conexao'
+import { obterIa } from '@/lib/ia/conexao'
+import type { AiAcesso } from '@/lib/ia/conexao'
 import { createAiDeps } from '@/lib/ia/repo'
 import { needsPrerequisites, normalizeAgentConfig } from '@/lib/agente/config'
 import { podarTipos, prepararConfigDaClinica } from '@/lib/agente/agendamento/rotas'
 
 export const dynamic = 'force-dynamic'
+
+/** A IA existe para a clínica: conectada, ou só pausada por franquia esgotada. */
+const iaExiste = (ai: AiAcesso) => ai.ok || ai.motivo === 'franquia_esgotada'
 
 export async function GET() {
   return withClinic('agente config GET', { modulo: 'agente_ia', nivel: 'read' }, async ({ clinicId, admin }) => {
@@ -14,7 +18,7 @@ export async function GET() {
       admin.from('insurance_plans').select('name').eq('clinic_id', clinicId).order('name'),
       admin.from('whatsapp_connections').select('status').eq('clinic_id', clinicId).maybeSingle(),
       admin.from('professionals').select('id, name, whatsapp_booking').eq('clinic_id', clinicId).order('name'),
-      getAiForClinic(clinicId, createAiDeps(admin)),
+      obterIa(clinicId, createAiDeps(admin), 'whatsapp'),
     ])
     if (profRes.error) throw new Error(profRes.error.message)
     if (clinicRes.error) throw new Error(clinicRes.error.message)
@@ -32,7 +36,7 @@ export async function GET() {
         clinica: { name: c.name, address: c.address ?? null, phone: c.phone ?? null },
         convenios: ((insRes.data ?? []) as { name: string }[]).map((i) => i.name),
         whatsappConectado: (connRes.data as { status: string } | null)?.status === 'connected',
-        iaConectada: !!ai,
+        iaConectada: iaExiste(ai),
       },
     }
   })
@@ -56,12 +60,12 @@ export async function PUT(req: NextRequest) {
     if (needsPrerequisites(atual, v.config)) {
       const [connRes, ai] = await Promise.all([
         admin.from('whatsapp_connections').select('status').eq('clinic_id', clinicId).maybeSingle(),
-        getAiForClinic(clinicId, createAiDeps(admin)),
+        obterIa(clinicId, createAiDeps(admin), 'whatsapp'),
       ])
       if (connRes.error) throw new Error(connRes.error.message)
       const connected = (connRes.data as { status: string } | null)?.status === 'connected'
-      if (!connected || !ai) {
-        return { status: 409, body: { error: 'Para ligar, conecte o WhatsApp e cadastre a chave da OpenAI.' } }
+      if (!connected || !iaExiste(ai)) {
+        return { status: 409, body: { error: 'Para ligar, conecte o WhatsApp e tenha a IA disponível (incluída no plano ou com chave própria).' } }
       }
     }
     const { error } = await admin.from('clinics').update({ agent_config: v.config }).eq('id', clinicId)

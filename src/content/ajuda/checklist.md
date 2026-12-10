@@ -11,7 +11,7 @@ Esta é a ordem recomendada para deixar uma clínica nova pronta. Cada item leva
 5. [Taxas de cartão](#taxas): quanto a maquininha desconta, para o financeiro mostrar o valor que a clínica recebe.
 6. [Cobrança e nota fiscal](#pagamentos) *(opcional)*: conexão com o Asaas para boleto, Pix e nota fiscal.
 7. [Mensagens automáticas](#config-mensagens) *(opcional)*: conectar o WhatsApp e ligar confirmação, lembrete e as outras mensagens.
-8. [Inteligência artificial](#ia) *(opcional)*: chave da OpenAI para ditar evoluções e anamneses e para o agente.
+8. [Inteligência artificial](#ia) *(opcional)*: a IA já vem incluída no plano; confira o uso e, se quiser, cadastre sua própria chave da OpenAI.
 9. [Agente de IA no WhatsApp](#agente) *(opcional)*: assistente que responde e marca consultas pelo WhatsApp.
 10. [Modelos de anamnese](#anamnese): revisar o modelo pronto ou criar os da clínica.
 11. [Laboratórios de prótese](#laboratorios) *(opcional)*: laboratórios usados nos trabalhos de prótese.

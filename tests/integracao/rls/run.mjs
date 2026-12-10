@@ -40,6 +40,7 @@ export const FICHA = ler(path.join(REPO, 'supabase/2026-12-08-portal-ficha.sql')
 export const AVALIACAO = ler(path.join(REPO, 'supabase/2026-12-08-avaliacao.sql'))
 export const DADOS = ler(path.join(REPO, 'supabase/2026-12-08-dados-iniciais.sql'))
 export const HORARIO_OPCIONAL = ler(path.join(REPO, 'supabase/2026-12-09-primeiros-passos-horario-opcional.sql'))
+export const IA_INCLUIDA = ler(path.join(REPO, 'supabase/2026-12-09-ia-incluida.sql'))
 export const VOZ =ler(path.join(REPO, 'supabase/2026-12-03-comando-de-voz.sql'))
 export const BLOQUEIOS = ler(path.join(REPO, 'supabase/2026-12-07-bloqueios-agenda.sql'))
 // Colunas de clinics que o usuário pode alterar (lidas do código, sem importar TS).
@@ -2188,6 +2189,38 @@ await cenario('RLS: banco da produção com o arquivo dos dados iniciais 2x', as
   await rodar(db, DADOS)
   await rodar(db, DADOS)
   await verificarRls(db, 'din-rls-prod', H3)
+}, { precisaAntigo: true })
+
+// ── IA incluída no plano: a franquia (plans.ai_allowance_cents) não sai para os logins ──
+async function verificarIaIncluida(db, pre) {
+  const { uid } = await cadastrar(db, `${pre}@exemplo.test`, { clinica: 'Clínica IA' })
+  await db.query('UPDATE plans SET ai_allowance_cents = 3000')
+  await como(db, uid, () => esperaErro(`[${pre}] authenticated não lê plans.ai_allowance_cents`, db.query('SELECT ai_allowance_cents FROM plans'), 'permission denied'))
+  await como(db, uid, () => esperaErro(`[${pre}] authenticated não lê plans com *`, db.query('SELECT * FROM plans'), 'permission denied'))
+  const lidos = await como(db, uid, () => db.query('SELECT id, name, description, price_cents, max_professionals, trial_days, modules, public, active, sort_order, created_at FROM plans'))
+  confere(`[${pre}] authenticated lê as demais colunas de plans`, lidos.rows.length >= 1)
+  const todas = (await db.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'plans' ORDER BY 1`)).rows.map((r) => r.column_name)
+  const liberadas = (await db.query(`SELECT column_name FROM information_schema.column_privileges WHERE table_schema = 'public' AND table_name = 'plans' AND grantee = 'authenticated' AND privilege_type = 'SELECT' ORDER BY 1`)).rows.map((r) => r.column_name)
+  confere(`[${pre}] SELECT de authenticated em todas as colunas de plans menos a franquia`,
+    JSON.stringify(liberadas) === JSON.stringify(todas.filter((c) => c !== 'ai_allowance_cents')), { todas, liberadas })
+  const acesso = await como(db, uid, () => valor(db, 'SELECT public.meu_acesso()'))
+  confere(`[${pre}] meu_acesso segue funcionando para o Dono`, acesso != null && typeof acesso === 'object', acesso)
+  confere(`[${pre}] service_role lê a franquia`, (await comPapel(db, 'service_role', () => valor(db, 'SELECT max(ai_allowance_cents)::int FROM plans'))) === 3000)
+}
+
+await cenario('IA incluída (banco novo + arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_NOVO)
+  await rodar(db, IA_INCLUIDA)
+  await rodar(db, IA_INCLUIDA)
+  await verificarIaIncluida(db, 'ia-novo')
+})
+
+await cenario('IA incluída no banco da produção (antigo + entregas até os primeiros passos; arquivo 2x)', async () => {
+  const db = await novoBanco(SCHEMA_ANTIGO)
+  for (const sql of [MIGRACAO, PLANOS, CADASTRO, FLUXO, VOZ, EXCLUIR, DOCS, ETIQUETAS, PORTAL, CUIDADOS, BLOQUEIOS, FICHA, AVALIACAO, DADOS, HORARIO_OPCIONAL]) await rodar(db, sql)
+  await rodar(db, IA_INCLUIDA)
+  await rodar(db, IA_INCLUIDA)
+  await verificarIaIncluida(db, 'ia-prod')
 }, { precisaAntigo: true })
 
 console.log(`\n${ok} ok, ${falhas} falha(s)${SCHEMA_ANTIGO === null ? ' (cenários do banco antigo pulados)' : ''}`)

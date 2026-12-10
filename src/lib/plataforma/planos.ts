@@ -4,6 +4,8 @@ export type PlanoInput = {
   nome: string
   descricao: string
   precoCentavos: number
+  /** Franquia de IA incluída por mês, em centavos de real (0 = sem IA incluída). */
+  franquiaIaCentavos: number
   maxProfissionais: number | null
   diasTeste: number
   /** Só os opcionais (e os de plano, como o portal): os essenciais valem sempre e são descartados. */
@@ -42,6 +44,10 @@ export function validarPlano(raw: unknown, { parcial = false }: { parcial?: bool
     if (!inteiro(r.precoCentavos, 0)) return { ok: false, error: 'Preço inválido.' }
     out.precoCentavos = r.precoCentavos
   }
+  if (tem('franquiaIaCentavos')) {
+    if (!inteiro(r.franquiaIaCentavos, 0, 10_000_000)) return { ok: false, error: 'Franquia de IA inválida.' }
+    out.franquiaIaCentavos = r.franquiaIaCentavos
+  } else if (!parcial) out.franquiaIaCentavos = 0
   if (tem('descricao')) {
     if (typeof r.descricao !== 'string' || r.descricao.length > 500) return { ok: false, error: 'Descrição inválida.' }
     out.descricao = r.descricao.trim()

@@ -17,6 +17,7 @@ export async function GET() {
           nome: p.name,
           descricao: p.description ?? '',
           precoCentavos: p.price_cents,
+          franquiaIaCentavos: p.ai_allowance_cents ?? 0,
           maxProfissionais: p.max_professionals,
           diasTeste: p.trial_days,
           modulos: p.modules as Modulo[],

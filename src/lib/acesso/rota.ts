@@ -12,7 +12,7 @@ export function permitido(a: Acesso, e: Exigencia): boolean {
 }
 
 const SEM_PERMISSAO = 'Sem permissão para este módulo.'
-const SOMENTE_LEITURA = 'A clínica está em modo somente leitura.'
+export const SOMENTE_LEITURA = 'A clínica está em modo somente leitura.'
 
 /**
  * Texto do 403. Em modo somente leitura as permissões já vêm rebaixadas para read; se a escrita
