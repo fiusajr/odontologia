@@ -504,5 +504,12 @@ export function montarDados(ctx) {
     { description: 'Internet e telefone', amount: 149.9, category: 'contas', deduction_group: 'custeio', payment_method: 'pix', day_of_month: 10, start_month: mesInicio(hoje, -1), end_month: null },
   ]
 
+  // ── IA incluída no plano: uso do mês na chave da plataforma (barra da tela de IA) ──
+  // 40 ditados de ~11 min ≈ 466 min de transcrição ≈ R$ 12,60 (≈ 42% de uma franquia de R$ 30).
+  add('ai_usage', Array.from({ length: 40 }, (_, i) => ({
+    id: uid(), ...C, user_id: userId, kind: 'transcricao', model: 'gpt-transcribe',
+    audio_seconds: 700, ok: true, fonte: 'plataforma', created_at: ts(hoje, `0${7 + (i % 3)}:${String(i).padStart(2, '0')}`),
+  })))
+
   return { insercoes, clinica, dono, orcamentos, recorrencias, lote, pularMaterial }
 }
