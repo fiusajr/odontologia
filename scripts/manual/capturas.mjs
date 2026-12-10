@@ -115,7 +115,16 @@ export const CAPTURAS = [
       await page.getByText('Confirmação de consulta').first().waitFor()
     },
   },
-  { arquivo: 'ia', url: '/configuracoes/ia', falsos: { '#ia-chave': 'sk-demo-0000000000000000' } },
+  {
+    // A barra da IA incluída só aparece com OPENAI_API_KEY_PLATAFORMA no servidor (qualquer valor serve
+    // para a foto) e franquia no plano da clínica demo; o uso de exemplo vem do npm run demo.
+    arquivo: 'ia', url: '/configuracoes/ia',
+    passos: async (page) => {
+      await page.getByText('usada').first().waitFor()
+      await page.getByText('Usar minha própria chave da OpenAI (opcional)').click()
+    },
+    falsos: { '#ia-chave': 'sk-demo-0000000000000000' },
+  },
   { arquivo: 'agente', url: '/configuracoes/agente' },
   { arquivo: 'anamnese', url: '/configuracoes/anamnese' },
   { arquivo: 'laboratorios', url: '/configuracoes/laboratorios' },

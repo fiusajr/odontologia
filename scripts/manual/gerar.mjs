@@ -11,6 +11,8 @@ const RAIZ = path.resolve(import.meta.dirname, '../..')
 const DIR_AJUDA = path.join(RAIZ, 'public/ajuda')
 const DIR_IMG = path.join(DIR_AJUDA, 'img')
 const ESPERA = 15_000
+// Avisos que aparecem uma vez e o usuário dispensa: nas fotos, já dispensados.
+const AVISOS_VISTOS = () => { localStorage.setItem('aviso-ia-incluida-visto', '1') }
 // Esconde o cursor de texto e o indicador do Next em modo dev (nextjs-portal).
 const CSS_LIMPO = '*{caret-color:transparent !important} nextjs-portal{display:none !important}'
 
@@ -50,6 +52,7 @@ async function capturar(browser, url, sessao, c) {
     ...(c.semLogin ? {} : { storageState: sessao }),
   })
   ctx.setDefaultTimeout(ESPERA)
+  await ctx.addInitScript(AVISOS_VISTOS)
   const page = await ctx.newPage()
   try {
     await page.goto(`${url}${typeof c.url === 'function' ? c.url() : c.url}`)
@@ -72,6 +75,7 @@ async function capturar(browser, url, sessao, c) {
 
 async function gerarPdf(browser, url, sessao) {
   const ctx = await browser.newContext({ ...CONTEXTO, storageState: sessao })
+  await ctx.addInitScript(AVISOS_VISTOS)
   const page = await ctx.newPage()
   await page.goto(`${url}/ajuda`, { waitUntil: 'networkidle' })
   // Imagens "lazy" só carregam ao rolar: força todas antes de imprimir.
@@ -108,7 +112,8 @@ async function main() {
 
   fs.mkdirSync(DIR_IMG, { recursive: true })
   // --lang deixa os campos de data e hora do navegador em português (24 h)
-  const browser = await chromium.launch({ args: ['--lang=pt-BR'] })
+  // sem GPU: em alguns Windows o processo de GPU do Chromium sem tela não sobe
+  const browser = await chromium.launch({ args: ['--lang=pt-BR', '--disable-gpu', '--disable-gpu-compositing'] })
   try {
     let sessao
     try { sessao = await entrar(browser, amb) } catch (e) { falhar(e.message) }

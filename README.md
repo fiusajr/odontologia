@@ -645,7 +645,7 @@ Sempre que uma tela mudar:
 
 ```bash
 npm run demo         # recria a conta e os dados de demonstração
-npm run dev          # em um terminal
+OPENAI_API_KEY_PLATAFORMA=qualquer npm run dev   # em um terminal (a chave falsa só faz a tela de IA mostrar a franquia)
 npm run manual       # em outro
 ```
 
