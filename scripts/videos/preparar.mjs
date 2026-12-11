@@ -116,3 +116,45 @@ export async function prepararPortal(db, clinicId, patientId) {
   if (!pac.birthdate) throw new Error('o paciente demo está sem data de nascimento')
   return { token, nome: pac.name, nascimento: ddmmaaaa(pac.birthdate) }
 }
+
+/**
+ * Deixa "A receber" com cara de cobrança automática, sem tocar no Asaas: marca parcelas em aberto
+ * do seed como carnê/cobrança avulsa e grava lembretes como já enviados (status 'sent': a fila do
+ * WhatsApp só pega 'queued', nada sai). Idempotente (lembretes com dedupe_key própria).
+ * Para se a clínica demo tiver conexão de pagamento (aí as linhas falariam com o Asaas de verdade).
+ */
+export async function prepararCobranca(db, clinicId) {
+  const { data: con, error: e0 } = await db.from('payment_connections').select('clinic_id').eq('clinic_id', clinicId)
+  if (e0) throw new Error(`conferir conexão de pagamento: ${e0.message}`)
+  if (con.length) throw new Error('a clínica demo tem conexão de pagamento — o vídeo de cobrança não marca parcelas como do Asaas nesse caso')
+
+  const { data: abertas, error: e1 } = await db.from('payments')
+    .select('id, due_date, payment_method, patient_id, patients(name, phone)')
+    .eq('clinic_id', clinicId).in('status', ['pending', 'overdue']).order('due_date')
+  if (e1) throw new Error(`ler parcelas: ${e1.message}`)
+  const de = (nome, metodo) => abertas.filter((p) => p.patients?.name === nome && p.payment_method === metodo)
+  const carne = de('Maria Silva Santos', 'boleto')
+  const pix = de('Lucas Ferreira Gomes', 'pix')[0]
+  const boleto = de('Camila Rodrigues Dias', 'boleto')[0]
+  if (carne.length < 2 || !pix || !boleto) throw new Error('parcelas do seed não encontradas — rode npm run demo')
+
+  const marcar = async (ids, campos) => {
+    const { error } = await db.from('payments').update(campos).in('id', ids)
+    if (error) throw new Error(`marcar parcelas: ${error.message}`)
+  }
+  await marcar(carne.map((p) => p.id), { charge_kind: 'carne' })
+  await marcar([pix.id, boleto.id], { charge_kind: 'avulsa' })
+
+  const dia = 86400_000
+  const lembretes = [
+    { p: pix, tipo: 'payment_due', ha: 2, texto: 'Olá, Lucas! Sua parcela venceu. Segue o link para pagar pelo Pix.' },
+    { p: boleto, tipo: 'payment_due', ha: 1, texto: 'Olá, Camila! Seu boleto venceu. Segue o link para pagar.' },
+    { p: carne[0], tipo: 'charge', ha: 3, texto: 'Olá, Maria! Seu carnê foi gerado. Segue o link das parcelas.' },
+  ].map(({ p, tipo, ha, texto }) => ({
+    clinic_id: clinicId, patient_id: p.patient_id, payment_id: p.id, type: tipo, direction: 'out',
+    phone: p.patients.phone, body: texto, status: 'sent', sent_at: new Date(Date.now() - ha * dia).toISOString(),
+    scheduled_for: new Date(Date.now() - ha * dia).toISOString(), dedupe_key: `video-a7-${p.id}`,
+  }))
+  const { error: e2 } = await db.from('messages').upsert(lembretes, { onConflict: 'clinic_id,dedupe_key', ignoreDuplicates: true })
+  if (e2) throw new Error(`gravar lembretes: ${e2.message}`)
+}
