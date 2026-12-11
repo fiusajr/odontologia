@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { planoExecucao, resumirExecucao } from '../../scripts/videos/execucao.mjs'
+import { planoExecucao, resumirExecucao, variaveisFaltando } from '../../scripts/videos/execucao.mjs'
 
 const r = (id: string, alteraDados: boolean) => ({ id, alteraDados })
 
@@ -34,5 +34,16 @@ describe('resumirExecucao', () => {
   })
   test('tudo ok', () => {
     expect(resumirExecucao([{ id: 'a8', modo: 'deitado', arquivo: 'x' }])).toEqual({ texto: '1 vídeos ok, 0 falharam', falhou: false })
+  })
+})
+
+describe('variaveisFaltando', () => {
+  const roteiros = [{ id: 'a4', exige: ['PORTAL_SECRET'] }, { id: 'a8' }]
+  test('lista as variáveis exigidas pelos roteiros do plano que estão vazias', () => {
+    expect(variaveisFaltando(roteiros, [{ id: 'a4' }, { id: 'a4' }, { id: 'a8' }], { PORTAL_SECRET: '' })).toEqual(['PORTAL_SECRET'])
+  })
+  test('nada falta quando a variável existe ou o roteiro não está no plano', () => {
+    expect(variaveisFaltando(roteiros, [{ id: 'a4' }], { PORTAL_SECRET: 'x' })).toEqual([])
+    expect(variaveisFaltando(roteiros, [{ id: 'a8' }], {})).toEqual([])
   })
 })

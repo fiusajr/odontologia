@@ -139,7 +139,7 @@ export async function gravar(roteiro, modo, opts) {
   fs.rmSync(tmp, { recursive: true, force: true })
   fs.mkdirSync(path.join(tmp, 'q'), { recursive: true })
   let cenaAtual = 'preparo'
-  let browser
+  let browser, paginaAberta
   try {
     const dados = roteiro.preparar ? await roteiro.preparar(opts.db, opts.clinicId, opts.env) : {}
     const falas = []
@@ -157,6 +157,7 @@ export async function gravar(roteiro, modo, opts) {
     await ctx.addInitScript(limparTela)
     if (roteiro.simular) await roteiro.simular(ctx, dados)
     const page = await ctx.newPage()
+    paginaAberta = page
     const html = htmlPalco({
       modo, titulo: roteiro.titulo, subtitulo: roteiro.subtitulo, demonstrativa: roteiro.demonstrativa,
       aparelhos: roteiro.aparelhos(dados), config: CONFIG, ...(roteiro.palco ?? {}),
@@ -235,6 +236,8 @@ export async function gravar(roteiro, modo, opts) {
     return final
   } catch (e) {
     const onde = typeof cenaAtual === 'number' ? `cena ${cenaAtual}` : cenaAtual
+    // Foto da tela no momento da falha, para depurar o roteiro.
+    if (paginaAberta) await paginaAberta.screenshot({ path: path.join(opts.dirSaida, `${roteiro.id}-${modo}-erro.png`) }).catch(() => {})
     const msg = e.stderr ? String(e.stderr).trim().split('\n').slice(-3).join(' ') : e.message
     throw new Error(`${roteiro.id} (${modo}), ${onde}: ${msg.split('\n')[0]}`)
   } finally {

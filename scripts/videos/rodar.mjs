@@ -8,7 +8,7 @@ import { execSync } from 'node:child_process'
 import { parseEnv } from 'node:util'
 import { lerAmbiente } from '../manual/util.mjs'
 import { ROTEIROS } from './roteiros/index.mjs'
-import { planoExecucao, resumirExecucao } from './execucao.mjs'
+import { planoExecucao, resumirExecucao, variaveisFaltando } from './execucao.mjs'
 import { clienteDemo } from './preparar.mjs'
 import { gravar, extrairConferencia } from './motor.mjs'
 
@@ -34,6 +34,9 @@ const ids = args.filter((a) => !a.startsWith('--'))
 
 let plano
 try { plano = planoExecucao(ROTEIROS, ids, modos) } catch (e) { falhar(e.message) }
+
+const faltando = variaveisFaltando(ROTEIROS, plano, process.env)
+if (faltando.length) falhar(`Adicione ${faltando.join(', ')} ao .env.local e reinicie o servidor (npx next start).`)
 
 let amb
 try { amb = lerAmbiente(process.env) } catch (e) { falhar(e.message) }

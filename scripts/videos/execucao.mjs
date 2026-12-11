@@ -14,3 +14,10 @@ export function resumirExecucao(resultados) {
   for (const f of falhas) linhas.push(`- ${f.id} (${f.modo}): ${f.erro}`)
   return { texto: linhas.join('\n'), falhou: falhas.length > 0 }
 }
+
+/** Variáveis de ambiente (campo `exige` dos roteiros do plano) que estão vazias, sem repetir. */
+export function variaveisFaltando(roteiros, plano, env) {
+  const ids = new Set(plano.map((p) => p.id))
+  const exigidas = roteiros.filter((r) => ids.has(r.id)).flatMap((r) => r.exige ?? [])
+  return [...new Set(exigidas)].filter((v) => !env[v])
+}

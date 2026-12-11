@@ -1,6 +1,7 @@
 // Acesso à Clínica Demonstração (service key) e preparos de dados usados pelos roteiros.
 // Só lê/escreve dados da clínica demo.
 
+import { randomBytes } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 
 export const CLINICA_DEMO = 'Clínica Demonstração'
@@ -68,3 +69,50 @@ export async function marcarComoAgente(db, { clinicId, patientId, professionalId
 }
 
 export const hojeSaoPaulo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+
+const ddmmaaaa = (ymd) => ymd.split('-').reverse().join('/')
+
+/**
+ * Deixa o portal pronto para o paciente demo: liga o portal (com marcação pelo portal e ficha de
+ * saúde, mantendo o resto da configuração), garante o link, manda a orientação de Extração e
+ * antedata a última ficha de saúde em 8 meses (o portal pede revisão depois de 6).
+ * Não mexe no plano: o portal já precisa estar no plano da clínica demo.
+ */
+export async function prepararPortal(db, clinicId, patientId) {
+  const { data: plano, error: e0 } = await db.rpc('modulo_no_plano', { p_clinic: clinicId, p_modulo: 'portal_paciente' })
+  if (e0) throw new Error(`conferir o plano: ${e0.message}`)
+  if (!plano) throw new Error('o plano da clínica demo não inclui o Portal do paciente — inclua pelo Admin')
+
+  const { data: cli, error: e1 } = await db.from('clinics').select('portal_config, agent_config').eq('id', clinicId).single()
+  if (e1) throw new Error(`ler a clínica: ${e1.message}`)
+  const tipos = (cli.agent_config?.tipos ?? []).filter((t) => t.ativo).map((t) => t.id)
+  const portal_config = { ...(cli.portal_config ?? {}), enabled: true, booking_enabled: true, tipos_liberados: tipos, ficha_saude: true }
+  const { error: e2 } = await db.from('clinics').update({ portal_config }).eq('id', clinicId)
+  if (e2) throw new Error(`ligar o portal: ${e2.message}`)
+
+  const { data: link, error: e3 } = await db.rpc('portal_garantir_link', {
+    p_clinic: clinicId, p_patient: patientId, p_token: randomBytes(32).toString('base64url'),
+  })
+  if (e3) throw new Error(`gerar o link do portal: ${e3.message}`)
+  const token = (Array.isArray(link) ? link[0] : link)?.token
+  if (!token) throw new Error('o banco não devolveu o link do portal')
+
+  const { data: guia, error: e4 } = await db.from('care_guides').select('id, titulo, corpo')
+    .eq('clinic_id', clinicId).eq('titulo', 'Extração').single()
+  if (e4) throw new Error(`ler a orientação de Extração: ${e4.message}`)
+  const { error: e5 } = await db.from('patient_care_guides').insert({
+    clinic_id: clinicId, patient_id: patientId, guide_id: guia.id, titulo: guia.titulo, corpo: guia.corpo, via: 'manual',
+  })
+  if (e5) throw new Error(`enviar a orientação: ${e5.message}`)
+
+  const antiga = new Date(Date.now() - 240 * 24 * 3600 * 1000).toISOString()
+  const { data: fichas, error: e6 } = await db.from('anamneses').update({ created_at: antiga })
+    .eq('clinic_id', clinicId).eq('patient_id', patientId).select('id')
+  if (e6) throw new Error(`antedatar a ficha de saúde: ${e6.message}`)
+  if (!fichas.length) throw new Error('o paciente demo não tem ficha de saúde — rode npm run demo')
+
+  const { data: pac, error: e7 } = await db.from('patients').select('name, birthdate').eq('id', patientId).single()
+  if (e7) throw new Error(`ler o paciente: ${e7.message}`)
+  if (!pac.birthdate) throw new Error('o paciente demo está sem data de nascimento')
+  return { token, nome: pac.name, nascimento: ddmmaaaa(pac.birthdate) }
+}
