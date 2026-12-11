@@ -32,3 +32,11 @@ export async function usuarioDemo(db, email) {
   if (!u) throw new Error(`usuário ${email} não encontrado — rode npm run demo`)
   return u.id
 }
+
+/** Id do paciente da clínica demo pelo nome exato. */
+export async function pacientePorNome(db, clinicId, nome) {
+  const { data, error } = await db.from('patients').select('id').eq('clinic_id', clinicId).eq('name', nome)
+  if (error) throw new Error(`ler paciente: ${error.message}`)
+  if (data.length !== 1) throw new Error(`esperava 1 paciente "${nome}" na demo, achei ${data.length}`)
+  return data[0].id
+}
