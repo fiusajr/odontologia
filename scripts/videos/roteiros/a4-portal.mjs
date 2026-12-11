@@ -51,8 +51,11 @@ export default {
         await c.foco('cel')
         if (ZOOM_CEL[c.modo]) await c.zoom('cel', c.page.locator('#cel'), ZOOM_CEL[c.modo])
         await c.digitar(c.cel.locator('#data-nascimento'), d.nascimento.replaceAll('/', ''), { toque: true })
-        await c.clicar(c.cel.getByRole('button', { name: 'Entrar' }), { toque: true })
-        await aba(c, 'Início').waitFor()
+        // A entrada leva alguns segundos no servidor: a espera sai do vídeo.
+        await c.semEspera(async () => {
+          await c.clicar(c.cel.getByRole('button', { name: 'Entrar' }), { toque: true })
+          await aba(c, 'Início').waitFor()
+        }, { manter: 1.2 })
         await c.pausa(600)
       },
     },
@@ -97,9 +100,11 @@ export default {
       legenda: 'Marca consulta sozinho',
       async acao(c) {
         await c.clicar(aba(c, 'Início'), { toque: true })
-        await c.clicar(c.cel.getByRole('link', { name: /Marcar consulta/ }), { toque: true })
-        await c.cel.getByRole('heading', { name: 'Marcar consulta' }).waitFor()
-        await c.cel.getByText('Procurando horários').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+        await c.semEspera(async () => {
+          await c.clicar(c.cel.getByRole('link', { name: /Marcar consulta/ }), { toque: true })
+          await c.cel.getByRole('heading', { name: 'Marcar consulta' }).waitFor()
+          await c.cel.getByText('Procurando horários').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+        }, { manter: 1.2 })
         await c.pausa(1500)
       },
     },

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import CONFIG from './config.mjs'
 import { htmlPalco, zoomTransform, ALVO_ZOOM } from './palco.mjs'
-import { listaConcat, atrasosFalas, filtroMontagem } from './tempo.mjs'
+import { listaConcat, atrasosFalas, filtroMontagem, aplicarCortes } from './tempo.mjs'
 import { falar, garantirTrilha, FFMPEG } from './audio.mjs'
 import { verificarLogin } from '../manual/util.mjs'
 
@@ -113,10 +113,24 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo) {
     },
     /** Espera a narração da cena atual terminar (para outra voz não falar por cima). */
     async esperarFala() {
-      const resta = c.fimNarracao - agora()
+      const resta = c.fimNarracao + c.cortadoDesde(c.inicioCena) - agora()
       if (resta > 0) await pausa(resta * 1000 + 300)
     },
     fimNarracao: 0,
+    inicioCena: 0,
+    /**
+     * Roda `fn` (ex.: esperar o servidor) e tira a espera do vídeo, deixando só os primeiros
+     * `manter` segundos, para se ver que algo aconteceu.
+     */
+    cortes: [],
+    async semEspera(fn, { manter = 0.4 } = {}) {
+      const ini = agora() + manter
+      const r = await fn()
+      const fim = agora()
+      if (fim > ini) c.cortes.push({ ini, fim })
+      return r
+    },
+    cortadoDesde: (t) => c.cortes.filter((k) => k.ini >= t).reduce((s, k) => s + k.fim - k.ini, 0),
     /** Fala com outra voz (ex.: o dentista), dentro da cena; espera a fala terminar. */
     async falaExtra(texto, voz) {
       const f = await falar(texto, { dirCache: dirVoz, voz })
@@ -198,9 +212,11 @@ export async function gravar(roteiro, modo, opts) {
       const ini = agora()
       marcas.push({ t: ini - T0, arquivo: falas[n].arquivo })
       c.fimNarracao = ini + falas[n].segundos
+      c.inicioCena = ini
       if (n > 0 && n < ultima && cena.legenda) await c.legenda(cena.legenda)
       await cena.acao(c, dados)
-      const resta = ini + falas[n].segundos + 0.5 - agora()
+      // O tempo cortado não conta: a cena precisa durar a narração no vídeo montado.
+      const resta = ini + falas[n].segundos + 0.5 + c.cortadoDesde(ini) - agora()
       if (resta > 0) await c.pausa(resta * 1000)
       if (n === 0) {
         await page.evaluate(() => document.getElementById('abre').classList.add('off'))
@@ -216,10 +232,15 @@ export async function gravar(roteiro, modo, opts) {
 
     // Montagem
     cenaAtual = 'montagem'
-    fs.writeFileSync(path.join(tmp, 'lista.txt'), listaConcat(quadros, FIM))
-    const todas = [...marcas, ...falasExtras].sort((a, b) => a.t - b.t)
-    const inicioQuadros = quadros[0].t - T0
-    const duracao = Math.round((FIM - quadros[0].t) * 100) / 100
+    // Falas em relógio absoluto, para cortar junto com os quadros.
+    const corte = aplicarCortes({
+      quadros, fim: FIM, cortes: c.cortes,
+      falas: [...marcas, ...falasExtras].map((f) => ({ ...f, t: f.t + T0 })),
+    })
+    fs.writeFileSync(path.join(tmp, 'lista.txt'), listaConcat(corte.quadros, corte.fim))
+    const todas = corte.falas.map((f) => ({ ...f, t: f.t - T0 })).sort((a, b) => a.t - b.t)
+    const inicioQuadros = corte.quadros[0].t - T0
+    const duracao = Math.round((corte.fim - corte.quadros[0].t) * 100) / 100
     const filtro = filtroMontagem({
       largura: W, altura: H, falas: atrasosFalas(todas, inicioQuadros), duracao, volumeMusica: CONFIG.trilha.volume,
     })

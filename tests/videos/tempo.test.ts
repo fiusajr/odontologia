@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { listaConcat, atrasosFalas, filtroMontagem } from '../../scripts/videos/tempo.mjs'
+import { listaConcat, atrasosFalas, filtroMontagem, aplicarCortes } from '../../scripts/videos/tempo.mjs'
 
 describe('listaConcat', () => {
   test('usa a diferença entre quadros e o fim para o último', () => {
@@ -42,5 +42,30 @@ describe('filtroMontagem', () => {
     const f = filtroMontagem({ largura: 1080, altura: 1920, falas: [500], duracao: 10, volumeMusica: 0.5 })
     expect(f).toContain('[2:a]atrim=0:10')
     expect(f).toContain('[1:a]adelay=500:all=1')
+  })
+})
+
+describe('aplicarCortes', () => {
+  const q = (arq: string, t: number) => ({ arq, t })
+  test('sem cortes devolve tudo igual', () => {
+    const r = aplicarCortes({ quadros: [q('a', 0)], falas: [{ t: 1, arquivo: 'f' }], fim: 5, cortes: [] })
+    expect(r).toEqual({ quadros: [q('a', 0)], falas: [{ t: 1, arquivo: 'f' }], fim: 5 })
+  })
+  test('tira o trecho cortado e puxa para trás o que vem depois', () => {
+    const r = aplicarCortes({
+      quadros: [q('a', 0), q('b', 2.5), q('c', 3), q('d', 4.5)],
+      falas: [{ t: 1, arquivo: 'f1' }, { t: 5, arquivo: 'f2' }],
+      fim: 6,
+      cortes: [{ ini: 2, fim: 4 }],
+    })
+    // Do trecho cortado fica só o último quadro (o estado da tela no fim da espera), no início do corte.
+    expect(r.quadros).toEqual([q('a', 0), q('c', 2), q('d', 2.5)])
+    expect(r.falas).toEqual([{ t: 1, arquivo: 'f1' }, { t: 3, arquivo: 'f2' }])
+    expect(r.fim).toBe(4)
+  })
+  test('vários cortes se somam', () => {
+    const r = aplicarCortes({ quadros: [q('a', 0), q('b', 10)], falas: [], fim: 12, cortes: [{ ini: 1, fim: 3 }, { ini: 5, fim: 6 }] })
+    expect(r.quadros).toEqual([q('a', 0), q('b', 7)])
+    expect(r.fim).toBe(9)
   })
 })

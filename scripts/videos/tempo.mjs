@@ -35,3 +35,25 @@ export function filtroMontagem({ largura, altura, falas, duracao, volumeMusica }
   partes.push('[voz][musb]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]')
   return partes.join(';')
 }
+
+/**
+ * Tira da linha do tempo os trechos de espera (`cortes`, [{ini, fim}] no mesmo relógio dos quadros).
+ * Tudo depois de um corte é puxado para trás. Dos quadros dentro de um corte fica só o último (o estado
+ * da tela no fim da espera — o screencast só manda quadro quando a tela muda), posto no início do corte.
+ */
+export function aplicarCortes({ quadros, falas, fim, cortes }) {
+  const ord = [...cortes].sort((a, b) => a.ini - b.ini)
+  const novo = (t) => t - ord.reduce((s, k) => s + Math.max(0, Math.min(t, k.fim) - k.ini), 0)
+  const dentro = (t) => ord.find((k) => t > k.ini && t < k.fim)
+  const mantidos = quadros.filter((q, i) => {
+    const k = dentro(q.t)
+    if (!k) return true
+    const prox = quadros[i + 1]
+    return !prox || prox.t >= k.fim
+  })
+  return {
+    quadros: mantidos.map((q) => ({ ...q, t: Math.round(novo(q.t) * 1e6) / 1e6 })),
+    falas: falas.map((f) => ({ ...f, t: Math.round(novo(f.t) * 1e6) / 1e6 })),
+    fim: Math.round(novo(fim) * 1e6) / 1e6,
+  }
+}
