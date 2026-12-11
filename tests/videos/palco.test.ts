@@ -55,3 +55,26 @@ describe('htmlPalco', () => {
     for (const id of ['pc', 'cel', 'leg', 'abre', 'fecha', 'cursor']) expect(h).toContain(`id="${id}"`)
   })
 })
+
+describe('zoomTransform', () => {
+  test('leva o ponto escolhido para o alvo, na escala pedida', async () => {
+    const { zoomTransform } = await import('../../scripts/videos/palco.mjs')
+    const pos = { x: 70, y: 150 }
+    const atual = { tx: 0, ty: 0, S: 0.95 }
+    const P = { x: 70 + 0.95 * 640, y: 150 + 0.95 * 400 } // ponto local (640, 400)
+    const z = zoomTransform({ pos, atual, P, alvo: { x: 960, y: 520 }, S: 1.9 })
+    expect(z.S).toBe(1.9)
+    // o ponto local (640, 400) cai no alvo
+    expect(pos.x + z.tx + z.S * 640).toBeCloseTo(960)
+    expect(pos.y + z.ty + z.S * 400).toBeCloseTo(520)
+  })
+  test('funciona a partir de um zoom já aplicado', async () => {
+    const { zoomTransform } = await import('../../scripts/videos/palco.mjs')
+    const pos = { x: 70, y: 150 }
+    const atual = { tx: -300, ty: -100, S: 1.5 }
+    const P = { x: 70 - 300 + 1.5 * 200, y: 150 - 100 + 1.5 * 100 } // ponto local (200, 100)
+    const z = zoomTransform({ pos, atual, P, alvo: { x: 500, y: 500 }, S: 2 })
+    expect(pos.x + z.tx + 2 * 200).toBeCloseTo(500)
+    expect(pos.y + z.ty + 2 * 100).toBeCloseTo(500)
+  })
+})

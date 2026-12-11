@@ -23,3 +23,12 @@ export async function pacienteDoOrcamento(db, clinicId, token) {
   if (error) throw new Error(`ler o orçamento do link: ${error.message}`)
   return { token, nome: data.budgets.patients.name, cpf: data.budgets.patients.cpf }
 }
+
+/** Id do usuário da conta demo (para a chave "Ok Dental neste computador"). */
+export async function usuarioDemo(db, email) {
+  const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 })
+  if (error) throw new Error(`ler usuários: ${error.message}`)
+  const u = data.users.find((x) => x.email === email)
+  if (!u) throw new Error(`usuário ${email} não encontrado — rode npm run demo`)
+  return u.id
+}

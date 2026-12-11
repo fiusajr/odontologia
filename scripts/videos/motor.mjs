@@ -6,7 +6,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import CONFIG from './config.mjs'
-import { htmlPalco } from './palco.mjs'
+import { htmlPalco, zoomTransform, ALVO_ZOOM } from './palco.mjs'
 import { listaConcat, atrasosFalas, filtroMontagem } from './tempo.mjs'
 import { falar, garantirTrilha, FFMPEG } from './audio.mjs'
 import { verificarLogin } from '../manual/util.mjs'
@@ -39,10 +39,11 @@ async function entrar(browser, { url, email, senha }) {
 }
 
 /** Ajudantes que cada cena recebe como `c`. */
-function ajudantes(page, falasExtras, dirVoz, T0) {
+function ajudantes(page, falasExtras, dirVoz, T0, modo) {
   const pausa = (ms) => page.waitForTimeout(ms)
   const c = {
     page,
+    modo,
     pc: page.frameLocator('#fpc'),
     cel: page.frameLocator('#fcel'),
     pausa,
@@ -83,6 +84,37 @@ function ajudantes(page, falasExtras, dirVoz, T0) {
     },
     esconderCursor: () => page.evaluate(() => { document.getElementById('cursor').style.opacity = 0 }),
     recarregar: (qual) => page.evaluate((q) => { const f = document.getElementById(q === 'pc' ? 'fpc' : 'fcel'); f.src = f.src }, qual),
+    /**
+     * Aproxima a câmera: leva o centro de `loc` (dentro do aparelho `qual`) para o centro da cena, com escala S.
+     * `loc` null volta ao enquadramento normal.
+     */
+    async zoom(qual, loc, S = 1.8) {
+      const estado = await page.evaluate((id) => {
+        const d = document.getElementById(id).dataset
+        return { x: +d.x, y: +d.y, s: +d.s, tx: +(d.tx ?? 0), ty: +(d.ty ?? 0), S: +(d.cs ?? d.s) }
+      }, qual)
+      let z = { tx: 0, ty: 0, S: estado.s }
+      if (loc) {
+        const b = await loc.boundingBox()
+        if (!b) throw new Error('zoom: elemento sem posição na tela')
+        z = zoomTransform({
+          pos: { x: estado.x, y: estado.y }, atual: { tx: estado.tx, ty: estado.ty, S: estado.S },
+          P: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, alvo: ALVO_ZOOM[modo], S,
+        })
+      }
+      await page.evaluate(([id, z]) => {
+        const el = document.getElementById(id)
+        Object.assign(el.dataset, { tx: z.tx, ty: z.ty, cs: z.S })
+        el.style.transform = `translate(${z.tx}px,${z.ty}px) scale(${z.S})`
+      }, [qual, z])
+      await pausa(1000)
+    },
+    /** Espera a narração da cena atual terminar (para outra voz não falar por cima). */
+    async esperarFala() {
+      const resta = c.fimNarracao - agora()
+      if (resta > 0) await pausa(resta * 1000 + 300)
+    },
+    fimNarracao: 0,
     /** Fala com outra voz (ex.: o dentista), dentro da cena; espera a fala terminar. */
     async falaExtra(texto, voz) {
       const f = await falar(texto, { dirCache: dirVoz, voz })
@@ -133,7 +165,7 @@ export async function gravar(roteiro, modo, opts) {
 
     let T0v = 0
     const falasExtras = []
-    const c = ajudantes(page, falasExtras, dirVoz, () => T0v)
+    const c = ajudantes(page, falasExtras, dirVoz, () => T0v, modo)
     if (roteiro.pronto) await roteiro.pronto(c, dados)
     await page.evaluate(() => document.fonts.ready)
     await c.pausa(1500)
@@ -162,6 +194,7 @@ export async function gravar(roteiro, modo, opts) {
       }
       const ini = agora()
       marcas.push({ t: ini - T0, arquivo: falas[n].arquivo })
+      c.fimNarracao = ini + falas[n].segundos
       if (n > 0 && n < ultima && cena.legenda) await c.legenda(cena.legenda)
       await cena.acao(c, dados)
       const resta = ini + falas[n].segundos + 0.5 - agora()

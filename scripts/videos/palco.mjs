@@ -26,17 +26,31 @@ export const LOGO =
   '<svg width="56" height="56" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#E0607E"/>' +
   '<path d="M10.2 10.6c1.9-1.6 4.3-1.5 6.8-.3 2.5-1.2 4.9-1.3 6.8.3 2 1.8 1.8 5 .7 8-1 2.6-1.3 5.6-2.4 6.4-1.3.9-2-1.4-2.6-3.4-.4-1.3-1-2.1-2.5-2.1s-2.1.8-2.5 2.1c-.6 2-1.3 4.3-2.6 3.4-1.1-.8-1.4-3.8-2.4-6.4-1.1-3-1.3-6.2.7-8z" fill="#fff"/></svg>'
 
+/** Ponto do palco para onde o zoom leva o elemento escolhido. */
+export const ALVO_ZOOM = { deitado: { x: 960, y: 500 }, 'em-pe': { x: 540, y: 1080 } }
+
+/**
+ * Transformação (translate + scale, origem 0 0) que leva o ponto P do palco — hoje sob a transformação
+ * `atual` — para `alvo`, com escala S. `pos` é o left/top do aparelho.
+ */
+export function zoomTransform({ pos, atual, P, alvo, S }) {
+  const lx = (P.x - pos.x - atual.tx) / atual.S
+  const ly = (P.y - pos.y - atual.ty) / atual.S
+  return { tx: alvo.x - pos.x - S * lx, ty: alvo.y - pos.y - S * ly, S }
+}
+
 export function escapar(texto) {
   return String(texto).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 }
 
 function aparelho(tipo, src, pos) {
-  const estilo = `left:${pos.x}px;top:${pos.y}px;transform:scale(${pos.s})`
+  const estilo = `left:${pos.x}px;top:${pos.y}px;transform:translate(0px,0px) scale(${pos.s})`
+  const dados = `data-x="${pos.x}" data-y="${pos.y}" data-s="${pos.s}"`
   if (tipo === 'pc') {
-    return `<div id="pc" class="dev pc" style="${estilo}"><div class="barra"><i></i><i></i><i></i></div>` +
+    return `<div id="pc" class="dev pc" ${dados} style="${estilo}"><div class="barra"><i></i><i></i><i></i></div>` +
       `<iframe id="fpc" src="${escapar(src)}" width="1280" height="720"></iframe></div>`
   }
-  return `<div id="cel" class="dev cel" style="${estilo}">` +
+  return `<div id="cel" class="dev cel" ${dados} style="${estilo}">` +
     `<iframe id="fcel" src="${escapar(src)}" width="390" height="844"></iframe></div>`
 }
 
@@ -55,7 +69,7 @@ export function htmlPalco({ modo, titulo, subtitulo, demonstrativa, aparelhos, c
 *{box-sizing:border-box;margin:0}
 body{width:${W}px;height:${H}px;overflow:hidden;font-family:'Instrument Sans',sans-serif;
  background:radial-gradient(1200px 900px at 20% 0%,#24525F 0%,#173B47 45%,#0F2C36 100%);position:relative}
-.dev{position:absolute;transform-origin:0 0;transition:opacity .5s,filter .5s}
+.dev{position:absolute;transform-origin:0 0;transition:opacity .5s,filter .5s,transform .9s cubic-bezier(.45,.05,.25,1)}
 .dev.apagado{opacity:.35;filter:saturate(.4)}
 .pc{padding:14px 14px 18px;background:#0b1d24;border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
 .pc .barra{height:30px;display:flex;gap:8px;align-items:center;padding-left:6px}
@@ -63,7 +77,7 @@ body{width:${W}px;height:${H}px;overflow:hidden;font-family:'Instrument Sans',sa
 .cel{padding:14px;background:#0b1d24;border-radius:58px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
 .cel iframe{border-radius:44px}
 iframe{border:0;display:block;background:#fff}
-.marca{position:absolute;${L.marca};display:flex;align-items:center;gap:16px;color:#fff;font:800 40px 'Bricolage Grotesque'}
+.marca{position:absolute;z-index:35;${L.marca};display:flex;align-items:center;gap:16px;color:#fff;font:800 40px 'Bricolage Grotesque'}
 .selo{position:absolute;${L.selo};color:#F6F8F8;font:600 24px 'Instrument Sans';padding:10px 20px;border-radius:999px;
  background:rgba(11,29,36,.7);border:2px solid rgba(240,138,162,.7);z-index:40}
 .leg{position:absolute;${L.leg};display:flex;align-items:center;justify-content:center;text-align:center;
