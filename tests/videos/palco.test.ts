@@ -95,3 +95,10 @@ describe('conversa no celular', () => {
     expect(htmlPalco(base)).not.toContain('id="conversa"')
   })
 })
+
+describe('htmlPalco — rolagem', () => {
+  test('o palco não rola nem por script (rolar um elemento do aparelho não tira logo e legenda do quadro)', () => {
+    const h = htmlPalco({ modo: 'em-pe', titulo: ['a', 'b'], subtitulo: '', demonstrativa: false, aparelhos: { pc: '/x' }, config: CONFIG })
+    expect(h).toMatch(/html,body\{[^}]*overflow:clip/)
+  })
+})

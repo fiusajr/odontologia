@@ -95,6 +95,7 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo) {
       }, qual)
       let z = { tx: 0, ty: 0, S: estado.s }
       if (loc) {
+        await loc.scrollIntoViewIfNeeded()
         const b = await loc.boundingBox()
         if (!b) throw new Error('zoom: elemento sem posição na tela')
         z = zoomTransform({

@@ -80,7 +80,8 @@ export function htmlPalco({ modo, titulo, subtitulo, demonstrativa, aparelhos, c
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Instrument+Sans:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0}
-body{width:${W}px;height:${H}px;overflow:hidden;font-family:'Instrument Sans',sans-serif;
+html,body{overflow:clip}
+body{width:${W}px;height:${H}px;overflow:clip;font-family:'Instrument Sans',sans-serif;
  background:radial-gradient(1200px 900px at 20% 0%,#24525F 0%,#173B47 45%,#0F2C36 100%);position:relative}
 .dev{position:absolute;transform-origin:0 0;transition:opacity .5s,filter .5s,transform .9s cubic-bezier(.45,.05,.25,1)}
 .dev.apagado{opacity:.35;filter:saturate(.4)}
