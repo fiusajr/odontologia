@@ -79,7 +79,7 @@ Ordem de produção: A5 (já existe, vira o primeiro roteiro real do motor) → 
 próxima etapa, com plano próprio, reaproveitando o motor.
 
 **A7 sem envio externo (chamada nossa):** Asaas, webhook e WhatsApp não funcionam no ambiente de gravação.
-O `npm run demo` passa a deixar prontos uma cobrança em aberto com lembrete enviado e um pagamento recebido
+O preparo do vídeo (`scripts/videos/preparar.mjs`, depois do `npm run demo`) deixa prontos uma cobrança em aberto com lembrete enviado e um pagamento recebido
 (com recibo Receita Saúde / livro-caixa); o vídeo mostra essas telas reais, sem criar cobrança ao vivo e sem
 selo de cena demonstrativa. A mesma regra vale para qualquer ação de A6/A8 que dispararia envio externo:
 mostrar o resultado já preparado, nunca disparar.
