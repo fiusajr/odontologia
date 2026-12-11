@@ -84,3 +84,25 @@ export function respostaOrganizar(secoes) {
   const texto = TITULOS.filter(([k]) => secoes[k]?.trim()).map(([k, t]) => `${t}\n${secoes[k].trim()}`).join('\n\n')
   return { texto, secoes, sugestoes: [] }
 }
+
+/**
+ * Acrescenta uma mensagem à conversa do celular do palco (#conversa). `digitando` (ms) mostra
+ * "digitando…" antes de a mensagem aparecer.
+ */
+export async function mensagemConversa(page, { de, texto, digitando = 0 }) {
+  if (digitando) {
+    await page.evaluate(() => {
+      const b = document.createElement('div')
+      b.className = 'msg clinica digitando'; b.id = 'digitando'; b.textContent = '• • •'
+      document.getElementById('conversa').appendChild(b)
+    })
+    await page.waitForTimeout(digitando)
+  }
+  await page.evaluate(([de, texto]) => {
+    document.getElementById('digitando')?.remove()
+    const b = document.createElement('div')
+    b.className = `msg ${de}`; b.textContent = texto
+    document.getElementById('conversa').appendChild(b)
+  }, [de, texto])
+  await page.waitForTimeout(400)
+}

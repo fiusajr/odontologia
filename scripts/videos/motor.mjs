@@ -106,6 +106,8 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo) {
         const el = document.getElementById(id)
         Object.assign(el.dataset, { tx: z.tx, ty: z.ty, cs: z.S })
         el.style.transform = `translate(${z.tx}px,${z.ty}px) scale(${z.S})`
+        // Ampliado fica na frente do outro aparelho; no enquadramento normal volta à ordem do palco.
+        el.style.zIndex = z.S > +el.dataset.s ? '20' : ''
       }, [qual, z])
       await pausa(1000)
     },

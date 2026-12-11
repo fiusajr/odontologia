@@ -43,6 +43,15 @@ export function escapar(texto) {
   return String(texto).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 }
 
+/** Celular com uma conversa genérica (sem marca de aplicativo); as mensagens entram por `mensagemConversa`. */
+function celularConversa(nome, pos) {
+  return `<div id="cel" class="dev cel" data-x="${pos.x}" data-y="${pos.y}" data-s="${pos.s}" ` +
+    `style="left:${pos.x}px;top:${pos.y}px;transform:translate(0px,0px) scale(${pos.s})">` +
+    `<div class="chat"><div class="chat-topo"><div class="chat-av">${LOGO}</div>` +
+    `<div><b>${escapar(nome)}</b><small>assistente virtual · online</small></div></div>` +
+    `<div id="conversa" class="chat-msgs"></div><div class="chat-campo">Mensagem</div></div></div>`
+}
+
 function aparelho(tipo, src, pos) {
   const estilo = `left:${pos.x}px;top:${pos.y}px;transform:translate(0px,0px) scale(${pos.s})`
   const dados = `data-x="${pos.x}" data-y="${pos.y}" data-s="${pos.s}"`
@@ -54,13 +63,17 @@ function aparelho(tipo, src, pos) {
     `<iframe id="fcel" src="${escapar(src)}" width="390" height="844"></iframe></div>`
 }
 
-export function htmlPalco({ modo, titulo, subtitulo, demonstrativa, aparelhos, config }) {
+export function htmlPalco({ modo, titulo, subtitulo, demonstrativa, aparelhos, config, conversa = null }) {
   const [W, H] = DIMENSOES[modo]
   const L = LAYOUT[modo]
   const deitado = modo === 'deitado'
-  const ambos = Boolean(aparelhos.pc && aparelhos.cel)
+  const temCel = Boolean(aparelhos.cel || conversa)
+  const ambos = Boolean(aparelhos.pc && temCel)
   const pos = ambos ? L.ambos : L.so
-  const devs = ['pc', 'cel'].filter((t) => aparelhos[t]).map((t) => aparelho(t, aparelhos[t], pos[t])).join('\n')
+  const devs = [
+    aparelhos.pc ? aparelho('pc', aparelhos.pc, pos.pc) : '',
+    conversa ? celularConversa(conversa.nome, pos.cel) : aparelhos.cel ? aparelho('cel', aparelhos.cel, pos.cel) : '',
+  ].filter(Boolean).join('\n')
   const e = escapar
 
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
@@ -101,6 +114,18 @@ iframe{border:0;display:block;background:#fff}
 #cursor.toque svg{display:none}
 #cursor.toque::after{content:'';position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;background:rgba(224,96,126,.45);border:3px solid #fff}
 .onda{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:4px solid #E0607E;z-index:49;animation:onda .6s ease-out forwards;pointer-events:none}
+.chat{width:390px;height:844px;border-radius:44px;overflow:hidden;background:#EEF2F2;display:flex;flex-direction:column;font-family:'Instrument Sans'}
+.chat-topo{display:flex;align-items:center;gap:12px;padding:52px 18px 14px;background:#173B47;color:#fff}
+.chat-topo b{display:block;font-size:17px}.chat-topo small{font-size:13px;color:#B7D0D7}
+.chat-av svg{width:40px;height:40px}
+.chat-msgs{flex:1;padding:16px 14px;display:flex;flex-direction:column;gap:10px;overflow:hidden;justify-content:flex-end}
+.chat-campo{margin:10px 14px 30px;padding:12px 18px;border-radius:999px;background:#fff;color:#8A989E;font-size:15px}
+.msg{max-width:86%;padding:12px 16px;border-radius:18px;font-size:19px;line-height:1.35;white-space:pre-line;color:#1B2A33;
+ box-shadow:0 1px 1px rgba(0,0,0,.08);animation:entra .35s ease-out}
+.msg.clinica{align-self:flex-start;background:#fff;border-bottom-left-radius:6px}
+.msg.paciente{align-self:flex-end;background:#D3E4E9;border-bottom-right-radius:6px}
+.msg.digitando{color:#8A989E;letter-spacing:3px}
+@keyframes entra{from{opacity:0;transform:translateY(10px)}}
 @keyframes onda{to{transform:scale(4);opacity:0}}
 </style></head><body>
 <div class="marca">${LOGO}${e(config.nome)}</div>

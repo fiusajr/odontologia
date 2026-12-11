@@ -78,3 +78,20 @@ describe('zoomTransform', () => {
     expect(pos.y + z.ty + 2 * 100).toBeCloseTo(500)
   })
 })
+
+describe('conversa no celular', () => {
+  const comConversa = { ...base, aparelhos: { pc: '/agenda' }, conversa: { nome: 'Clínica Demonstração' } }
+  test('desenha o celular com a conversa no lugar do iframe', () => {
+    const h = htmlPalco(comConversa)
+    expect(h).toContain('id="cel"')
+    expect(h).toContain('id="conversa"')
+    expect(h).toContain('Clínica Demonstração')
+    expect(h).not.toContain('id="fcel"')
+  })
+  test('não usa marca nem nome do WhatsApp', () => {
+    expect(htmlPalco(comConversa)).not.toMatch(/whatsapp/i)
+  })
+  test('sem conversa não há área de conversa', () => {
+    expect(htmlPalco(base)).not.toContain('id="conversa"')
+  })
+})

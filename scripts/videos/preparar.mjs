@@ -40,3 +40,31 @@ export async function pacientePorNome(db, clinicId, nome) {
   if (data.length !== 1) throw new Error(`esperava 1 paciente "${nome}" na demo, achei ${data.length}`)
   return data[0].id
 }
+
+/** Dentista da clínica demo pelo nome (id, nome e working_hours). */
+export async function dentistaPorNome(db, clinicId, nome) {
+  const { data, error } = await db.from('professionals').select('id, name, working_hours').eq('clinic_id', clinicId).eq('name', nome).single()
+  if (error) throw new Error(`ler dentista "${nome}": ${error.message}`)
+  return data
+}
+
+/** Consultas não canceladas do dentista num dia (YYYY-MM-DD, horário de São Paulo). */
+export async function consultasDoDia(db, clinicId, professionalId, dia) {
+  const { data, error } = await db.from('appointments').select('start_time, end_time')
+    .eq('clinic_id', clinicId).eq('professional_id', professionalId).neq('status', 'cancelled')
+    .gte('start_time', `${dia}T00:00:00-03:00`).lt('start_time', `${dia}T23:59:59-03:00`)
+  if (error) throw new Error(`ler consultas: ${error.message}`)
+  return data.map((a) => ({ start: a.start_time, end: a.end_time }))
+}
+
+/** Marca a consulta como o agente faz (mesma função do banco, origem 'whatsapp'). */
+export async function marcarComoAgente(db, { clinicId, patientId, professionalId, start, end, procedure }) {
+  const { data, error } = await db.rpc('book_whatsapp_appointment', {
+    p_clinic_id: clinicId, p_patient_id: patientId, p_professional_id: professionalId,
+    p_start: start, p_end: end, p_procedure: procedure, p_replace_id: null, p_source: 'whatsapp',
+  })
+  if (error) throw new Error(`marcar consulta: ${error.message}`)
+  return data
+}
+
+export const hojeSaoPaulo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
