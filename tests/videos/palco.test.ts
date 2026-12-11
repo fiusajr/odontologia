@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import CONFIG from '../../scripts/videos/config.mjs'
-import { htmlPalco } from '../../scripts/videos/palco.mjs'
+import { htmlPalco, inteiroNaJanela } from '../../scripts/videos/palco.mjs'
 
 const base = {
   modo: 'deitado' as const,
@@ -100,5 +100,15 @@ describe('htmlPalco — rolagem', () => {
   test('o palco não rola nem por script (rolar um elemento do aparelho não tira logo e legenda do quadro)', () => {
     const h = htmlPalco({ modo: 'em-pe', titulo: ['a', 'b'], subtitulo: '', demonstrativa: false, aparelhos: { pc: '/x' }, config: CONFIG })
     expect(h).toMatch(/html,body\{[^}]*overflow:clip/)
+  })
+})
+
+describe('inteiroNaJanela', () => {
+  test('dentro da altura visível', () => {
+    expect(inteiroNaJanela({ top: 10, bottom: 300 }, 720)).toBe(true)
+  })
+  test('cortado embaixo ou em cima', () => {
+    expect(inteiroNaJanela({ top: 600, bottom: 900 }, 720)).toBe(false)
+    expect(inteiroNaJanela({ top: -20, bottom: 200 }, 720)).toBe(false)
   })
 })

@@ -141,3 +141,8 @@ ${devs}
 <div id="cursor"><svg width="34" height="34" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#0F2C36" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
 </body></html>`
 }
+
+/** O elemento (rect da janela do iframe) cabe inteiro na altura visível? Senão o zoom o centraliza antes. */
+export function inteiroNaJanela(rect, altura) {
+  return rect.top >= 0 && rect.bottom <= altura
+}

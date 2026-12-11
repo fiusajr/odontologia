@@ -6,7 +6,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import CONFIG from './config.mjs'
-import { htmlPalco, zoomTransform, ALVO_ZOOM } from './palco.mjs'
+import { htmlPalco, zoomTransform, ALVO_ZOOM, inteiroNaJanela } from './palco.mjs'
 import { listaConcat, atrasosFalas, filtroMontagem, aplicarCortes } from './tempo.mjs'
 import { falar, garantirTrilha, FFMPEG } from './audio.mjs'
 import { verificarLogin } from '../manual/util.mjs'
@@ -96,6 +96,15 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo) {
       let z = { tx: 0, ty: 0, S: estado.s }
       if (loc) {
         await loc.scrollIntoViewIfNeeded()
+        // Cortado pela janela do aparelho? Centraliza (a câmera só mostra o que o aparelho mostra).
+        const v = await loc.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          return { top: r.top, bottom: r.bottom, altura: window.innerHeight }
+        })
+        if (!inteiroNaJanela(v, v.altura)) {
+          await loc.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+          await pausa(300)
+        }
         const b = await loc.boundingBox()
         if (!b) throw new Error('zoom: elemento sem posição na tela')
         z = zoomTransform({
