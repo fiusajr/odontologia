@@ -1,0 +1,4 @@
+// Ordem dos vídeos da Série A (a mesma do npm run videos sem argumentos).
+import a5 from './a5-orcamento.mjs'
+
+export const ROTEIROS = [a5]

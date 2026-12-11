@@ -1,0 +1,217 @@
+// Grava um roteiro num modo (deitado/em pé): palco com o app em iframes, screencast quadro a quadro
+// e montagem com voz e trilha. O mp4 só é escrito no fim; em erro nada fica pela metade.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { chromium } from 'playwright'
+import CONFIG from './config.mjs'
+import { htmlPalco } from './palco.mjs'
+import { listaConcat, atrasosFalas, filtroMontagem } from './tempo.mjs'
+import { falar, garantirTrilha, FFMPEG } from './audio.mjs'
+import { verificarLogin } from '../manual/util.mjs'
+
+export const DIMENSOES = { deitado: [1920, 1080], 'em-pe': [1080, 1920] }
+const ESPERA = 60_000
+const CONTEXTO = { locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', colorScheme: 'light' }
+const agora = () => Date.now() / 1000
+
+// Avisos que o usuário dispensa uma vez, cursor de texto, indicador do Next e barras de rolagem: fora do vídeo.
+function limparTela() {
+  try { localStorage.setItem('aviso-ia-incluida-visto', '1') } catch {}
+  const st = document.createElement('style')
+  st.textContent = '*{caret-color:transparent!important} nextjs-portal{display:none!important} ::-webkit-scrollbar{display:none}'
+  document.addEventListener('DOMContentLoaded', () => document.head.appendChild(st))
+}
+
+async function entrar(browser, { url, email, senha }) {
+  const ctx = await browser.newContext(CONTEXTO)
+  const page = await ctx.newPage()
+  await page.goto(`${url}/login`, { timeout: ESPERA })
+  await page.locator('input[type=email]').fill(email)
+  await page.locator('input[type=password]').fill(senha)
+  await page.locator('button[type=submit]').click()
+  await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: ESPERA }).catch(() => {})
+  verificarLogin(page.url())
+  const sessao = await ctx.storageState()
+  await ctx.close()
+  return sessao
+}
+
+/** Ajudantes que cada cena recebe como `c`. */
+function ajudantes(page, falasExtras, dirVoz, T0) {
+  const pausa = (ms) => page.waitForTimeout(ms)
+  const c = {
+    page,
+    pc: page.frameLocator('#fpc'),
+    cel: page.frameLocator('#fcel'),
+    pausa,
+    legenda: (texto, { citacao = false } = {}) => page.evaluate(([t, cit]) => {
+      const l = document.getElementById('leg')
+      l.classList.remove('on')
+      if (!t) return
+      setTimeout(() => { l.textContent = t; l.classList.toggle('citacao', cit); l.classList.add('on') }, 250)
+    }, [texto ?? null, citacao]),
+    foco: (qual) => page.evaluate((q) => {
+      document.getElementById('pc')?.classList.toggle('apagado', q === 'cel')
+      document.getElementById('cel')?.classList.toggle('apagado', q === 'pc')
+    }, qual),
+    async apontar(loc, { toque = false } = {}) {
+      await loc.scrollIntoViewIfNeeded()
+      const b = await loc.boundingBox()
+      if (!b) throw new Error('elemento sem posição na tela')
+      const x = b.x + Math.min(b.width / 2, 60), y = b.y + b.height / 2
+      await page.evaluate(([x, y, t]) => {
+        const k = document.getElementById('cursor')
+        k.classList.toggle('toque', t); k.style.opacity = 1
+        k.style.transform = `translate(${x}px,${y}px)`
+      }, [x, y, toque])
+      await pausa(800)
+      return { x, y }
+    },
+    async clicar(loc, opcoes = {}) {
+      const { x, y } = await c.apontar(loc, opcoes)
+      await page.evaluate(([x, y]) => {
+        const o = document.createElement('div'); o.className = 'onda'; o.style.left = `${x}px`; o.style.top = `${y}px`
+        document.body.appendChild(o); setTimeout(() => o.remove(), 700)
+      }, [x, y])
+      await loc.click()
+    },
+    async digitar(loc, texto, { atraso = 50, toque = false } = {}) {
+      await c.clicar(loc, { toque })
+      await loc.pressSequentially(texto, { delay: atraso })
+    },
+    esconderCursor: () => page.evaluate(() => { document.getElementById('cursor').style.opacity = 0 }),
+    recarregar: (qual) => page.evaluate((q) => { const f = document.getElementById(q === 'pc' ? 'fpc' : 'fcel'); f.src = f.src }, qual),
+    /** Fala com outra voz (ex.: o dentista), dentro da cena; espera a fala terminar. */
+    async falaExtra(texto, voz) {
+      const f = await falar(texto, { dirCache: dirVoz, voz })
+      falasExtras.push({ t: agora() - T0(), arquivo: f.arquivo })
+      await pausa(f.segundos * 1000 + 200)
+      return f.segundos
+    },
+  }
+  return c
+}
+
+/**
+ * Grava `roteiro` em `modo`. opts: { url, email, senha, db, clinicId, env, dirSaida, dirCache }.
+ * Devolve o caminho do mp4.
+ */
+export async function gravar(roteiro, modo, opts) {
+  const [W, H] = DIMENSOES[modo]
+  const dirVoz = path.join(opts.dirCache, 'voz')
+  const tmp = path.join(opts.dirSaida, `.tmp-${roteiro.id}-${modo}`)
+  fs.rmSync(tmp, { recursive: true, force: true })
+  fs.mkdirSync(path.join(tmp, 'q'), { recursive: true })
+  let cenaAtual = 'preparo'
+  let browser
+  try {
+    const dados = roteiro.preparar ? await roteiro.preparar(opts.db, opts.clinicId, opts.env) : {}
+    const falas = []
+    for (const [n, cena] of roteiro.cenas.entries()) {
+      cenaAtual = n
+      falas.push(await falar(cena.fala, { dirCache: dirVoz }))
+    }
+    const trilha = await garantirTrilha(path.join(opts.dirCache, 'musica'))
+
+    cenaAtual = 'abertura do navegador'
+    browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+    const sessao = await entrar(browser, opts)
+    const ctx = await browser.newContext({ ...CONTEXTO, viewport: { width: W, height: H }, storageState: sessao })
+    ctx.setDefaultTimeout(ESPERA)
+    await ctx.addInitScript(limparTela)
+    if (roteiro.simular) await roteiro.simular(ctx, dados)
+    const page = await ctx.newPage()
+    const html = htmlPalco({
+      modo, titulo: roteiro.titulo, subtitulo: roteiro.subtitulo, demonstrativa: roteiro.demonstrativa,
+      aparelhos: roteiro.aparelhos(dados), config: CONFIG, ...(roteiro.palco ?? {}),
+    })
+    await page.route(`${opts.url}/__palco`, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }))
+    await page.goto(`${opts.url}/__palco`, { timeout: ESPERA })
+    await page.waitForLoadState('networkidle', { timeout: ESPERA }).catch(() => {})
+
+    let T0v = 0
+    const falasExtras = []
+    const c = ajudantes(page, falasExtras, dirVoz, () => T0v)
+    if (roteiro.pronto) await roteiro.pronto(c, dados)
+    await page.evaluate(() => document.fonts.ready)
+    await c.pausa(1500)
+
+    // Gravação
+    cenaAtual = 'gravação'
+    const cdp = await ctx.newCDPSession(page)
+    const quadros = []
+    cdp.on('Page.screencastFrame', (f) => {
+      const nome = `q/${String(quadros.length).padStart(5, '0')}.jpg`
+      fs.writeFileSync(path.join(tmp, nome), Buffer.from(f.data, 'base64'))
+      quadros.push({ arq: nome, t: f.metadata.timestamp })
+      cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {})
+    })
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: W, maxHeight: H })
+    const T0 = agora()
+    T0v = T0
+    const marcas = []
+    const ultima = roteiro.cenas.length - 1
+    for (const [n, cena] of roteiro.cenas.entries()) {
+      cenaAtual = n
+      if (n === ultima) {
+        await c.esconderCursor(); await c.legenda(null)
+        await page.evaluate(() => document.getElementById('fecha').classList.remove('off'))
+        await c.pausa(700)
+      }
+      const ini = agora()
+      marcas.push({ t: ini - T0, arquivo: falas[n].arquivo })
+      if (n > 0 && n < ultima && cena.legenda) await c.legenda(cena.legenda)
+      await cena.acao(c, dados)
+      const resta = ini + falas[n].segundos + 0.5 - agora()
+      if (resta > 0) await c.pausa(resta * 1000)
+      if (n === 0) {
+        await page.evaluate(() => document.getElementById('abre').classList.add('off'))
+        await c.pausa(500)
+      }
+    }
+    await c.pausa(600)
+    const FIM = agora()
+    await cdp.send('Page.stopScreencast')
+    await browser.close()
+    browser = null
+    if (!quadros.length) throw new Error('nenhum quadro gravado')
+
+    // Montagem
+    cenaAtual = 'montagem'
+    fs.writeFileSync(path.join(tmp, 'lista.txt'), listaConcat(quadros, FIM))
+    const todas = [...marcas, ...falasExtras].sort((a, b) => a.t - b.t)
+    const inicioQuadros = quadros[0].t - T0
+    const duracao = Math.round((FIM - quadros[0].t) * 100) / 100
+    const filtro = filtroMontagem({
+      largura: W, altura: H, falas: atrasosFalas(todas, inicioQuadros), duracao, volumeMusica: CONFIG.trilha.volume,
+    })
+    const parcial = path.join(tmp, 'saida.mp4')
+    execFileSync(FFMPEG, [
+      '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(tmp, 'lista.txt'),
+      ...todas.flatMap((f) => ['-i', f.arquivo]), '-i', trilha,
+      '-filter_complex', filtro, '-map', '[v]', '-map', '[a]',
+      '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-c:a', 'aac', '-b:a', '192k',
+      '-shortest', '-movflags', '+faststart', parcial,
+    ], { stdio: 'pipe' })
+    const final = path.join(opts.dirSaida, `${roteiro.id}-${modo}.mp4`)
+    fs.renameSync(parcial, final)
+    return final
+  } catch (e) {
+    const onde = typeof cenaAtual === 'number' ? `cena ${cenaAtual}` : cenaAtual
+    const msg = e.stderr ? String(e.stderr).trim().split('\n').slice(-3).join(' ') : e.message
+    throw new Error(`${roteiro.id} (${modo}), ${onde}: ${msg.split('\n')[0]}`)
+  } finally {
+    if (browser) await browser.close().catch(() => {})
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+/** Quadros de conferência a cada `passo` segundos (largura 960). */
+export function extrairConferencia(mp4, dirConf, passo = 6) {
+  fs.mkdirSync(dirConf, { recursive: true })
+  const base = path.basename(mp4, '.mp4')
+  for (const f of fs.readdirSync(dirConf)) if (f.startsWith(`${base}-`)) fs.rmSync(path.join(dirConf, f))
+  execFileSync(FFMPEG, ['-v', 'error', '-i', mp4, '-vf', `fps=1/${passo},scale=960:-1`, path.join(dirConf, `${base}-%02d.jpg`)])
+}
