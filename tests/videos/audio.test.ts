@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import ffmpeg from 'ffmpeg-static'
-import { chaveFala, falar, duracaoAudio } from '../../scripts/videos/audio.mjs'
+import { chaveFala, falar, duracaoAudio, comandoEdgeTts } from '../../scripts/videos/audio.mjs'
 
 const VOZ = { nome: 'pt-BR-FranciscaNeural', taxa: '+5%' }
 let dir: string
@@ -55,10 +55,42 @@ describe('falar', () => {
     await expect(falar('Frase sem rede', { dirCache: cache, voz: VOZ, gerar })).rejects.toThrow('não consegui gerar a voz')
     expect(fs.readdirSync(cache)).toEqual([])
   })
+
+  test('tenta de novo quando o serviço de voz cai no meio (até 3 vezes)', async () => {
+    const cache = novoCache()
+    let n = 0
+    const gerar = vi.fn(async (_t: string, _v: unknown, destino: string) => {
+      if (++n < 3) { fs.writeFileSync(destino, 'meio'); throw new Error('Stream closed before the synthesis completed') }
+      fs.copyFileSync(umSegundo, destino)
+    })
+    const r = await falar('Frase instável', { dirCache: cache, voz: VOZ, gerar, espera: 0 })
+    expect(gerar).toHaveBeenCalledTimes(3)
+    expect(r.segundos).toBeGreaterThan(0.9)
+  })
+
+  test('desiste depois de 3 tentativas', async () => {
+    const cache = novoCache()
+    const gerar = vi.fn(async () => { throw new Error('Stream closed') })
+    await expect(falar('Sempre falha', { dirCache: cache, voz: VOZ, gerar, espera: 0 })).rejects.toThrow('não consegui gerar a voz')
+    expect(gerar).toHaveBeenCalledTimes(3)
+    expect(fs.readdirSync(cache)).toEqual([])
+  })
 })
 
 describe('duracaoAudio', () => {
   test('lê a duração do arquivo', () => {
     expect(Math.abs(duracaoAudio(umSegundo) - 1)).toBeLessThan(0.1) // MP3 acrescenta ~50 ms de enchimento
+  })
+})
+
+describe('comandoEdgeTts', () => {
+  test('chama o edge-tts do Python com voz, taxa (com =, por causa do sinal) e destino', () => {
+    expect(comandoEdgeTts('Olá, mundo.', VOZ, 'C:/x/y.mp3', {})).toEqual({
+      cmd: 'python',
+      args: ['-m', 'edge_tts', '--voice', 'pt-BR-FranciscaNeural', '--rate=+5%', '--text', 'Olá, mundo.', '--write-media', 'C:/x/y.mp3'],
+    })
+  })
+  test('VIDEOS_PYTHON troca o Python usado', () => {
+    expect(comandoEdgeTts('a', VOZ, 'd.mp3', { VIDEOS_PYTHON: 'py' }).cmd).toBe('py')
   })
 })

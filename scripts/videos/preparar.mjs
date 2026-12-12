@@ -158,3 +158,58 @@ export async function prepararCobranca(db, clinicId) {
   const { error: e2 } = await db.from('messages').upsert(lembretes, { onConflict: 'clinic_id,dedupe_key', ignoreDuplicates: true })
   if (e2) throw new Error(`gravar lembretes: ${e2.message}`)
 }
+
+// Avaliações fictícias da clínica demo (pedidas pelo dono para o vídeo de indicadores).
+const NOTAS_DEMO = [
+  { nota: 5, google: true, comentario: 'Atendimento excelente, a doutora explicou tudo com calma.' },
+  { nota: 5, google: true, comentario: null },
+  { nota: 4, google: false, comentario: 'Gostei muito, só esperei um pouco na recepção.' },
+  { nota: 5, google: true, comentario: 'Equipe atenciosa e consultório muito limpo.' },
+  { nota: 5, google: false, comentario: null },
+  { nota: 3, google: false, comentario: 'O atendimento foi bom, mas atrasou quase 40 minutos.' },
+  { nota: 5, google: true, comentario: 'Não senti dor nenhuma. Recomendo!' },
+  { nota: 4, google: false, comentario: null },
+  { nota: 5, google: true, comentario: 'Lembrete pelo WhatsApp ajudou muito.' },
+  { nota: 5, google: false, comentario: null },
+  { nota: 4, google: true, comentario: 'Muito bom, voltarei para a limpeza.' },
+  null, null, null, // pedidos enviados ainda sem resposta (entram na taxa de resposta)
+]
+
+/**
+ * Pedidos de avaliação para as consultas concluídas mais recentes do mês, com as notas de NOTAS_DEMO.
+ * Os sem resposta ganham a mensagem 'review' como já enviada (status 'sent': nada sai). Idempotente.
+ */
+export async function prepararAvaliacoes(db, clinicId) {
+  const hoje = hojeSaoPaulo()
+  const { data: consultas, error: e1 } = await db.from('appointments')
+    .select('id, start_time, patient_id, professional_id, patients(phone)')
+    .eq('clinic_id', clinicId).eq('status', 'completed')
+    .gte('start_time', `${hoje.slice(0, 8)}01T00:00:00-03:00`).lte('start_time', new Date().toISOString())
+    .order('start_time', { ascending: false }).limit(NOTAS_DEMO.length)
+  if (e1) throw new Error(`ler consultas concluídas: ${e1.message}`)
+  if (consultas.length < NOTAS_DEMO.length) throw new Error(`poucas consultas concluídas no mês (${consultas.length}) — rode npm run demo`)
+
+  const agora = Date.now(), hora = 3600_000
+  const pedidos = consultas.map((a, i) => {
+    const n = NOTAS_DEMO[i]
+    const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(a.start_time))
+    const respondida = n ? new Date(new Date(a.start_time).getTime() + 4 * hora).toISOString() : null
+    return {
+      clinic_id: clinicId, patient_id: a.patient_id, appointment_id: a.id, appointment_date: dia,
+      professional_id: a.professional_id, dedupe_key: `video-a8-${a.id}`,
+      token: randomBytes(32).toString('base64url'), expires_at: new Date(agora + 14 * 24 * hora).toISOString(),
+      rating: n?.nota ?? null, comment: n?.comentario ?? null, answered_at: respondida,
+      google_clicked_at: n?.google ? respondida : null,
+    }
+  })
+  const { error: e2 } = await db.from('appointment_reviews').upsert(pedidos, { onConflict: 'clinic_id,dedupe_key', ignoreDuplicates: true })
+  if (e2) throw new Error(`gravar avaliações: ${e2.message}`)
+
+  const mensagens = consultas.filter((_, i) => !NOTAS_DEMO[i]).map((a) => ({
+    clinic_id: clinicId, patient_id: a.patient_id, appointment_id: a.id, type: 'review', direction: 'out',
+    phone: a.patients?.phone ?? '', body: 'Como foi sua consulta? Sua opinião ajuda a clínica.', status: 'sent',
+    sent_at: new Date(new Date(a.start_time).getTime() + 2 * hora).toISOString(), dedupe_key: `video-a8-${a.id}`,
+  }))
+  const { error: e3 } = await db.from('messages').upsert(mensagens, { onConflict: 'clinic_id,dedupe_key', ignoreDuplicates: true })
+  if (e3) throw new Error(`gravar pedidos enviados: ${e3.message}`)
+}
