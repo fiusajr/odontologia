@@ -112,3 +112,27 @@ describe('inteiroNaJanela', () => {
     expect(inteiroNaJanela({ top: -20, bottom: 200 }, 720)).toBe(false)
   })
 })
+
+describe('Série B no palco', () => {
+  const B = htmlPalco({ ...base, aparelhos: { pc: '/agenda' }, serie: 'B' })
+  test('fecha com a Ajuda e o crédito, sem pedir demonstração nem contato vazio', () => {
+    expect(B).toContain('Dúvidas?')
+    expect(B).toContain('Consulte a Ajuda, no menu do sistema')
+    expect(B).toContain('CC BY 4.0')
+    expect(B).not.toContain('Peça uma demonstração')
+    expect(B).not.toContain('contato a definir')
+    expect(B).not.toContain('class="contato"')
+  })
+  test('mostra o contato de suporte, escapado, quando preenchido', () => {
+    expect(htmlPalco({ ...base, serie: 'B', config: { ...CONFIG, contatoSuporte: '<b>(11)' } })).toContain('&lt;b&gt;(11)')
+  })
+  test('só a Série B tem o caminho no alto', () => {
+    expect(B).toContain('id="caminho"')
+    expect(htmlPalco(base)).not.toContain('id="caminho"')
+    expect(htmlPalco(base)).toContain('Peça uma demonstração')
+  })
+  test('a música da Série B é mais baixa', () => {
+    expect(CONFIG.series.A.volume).toBe(0.5)
+    expect(CONFIG.series.B.volume).toBeLessThan(CONFIG.series.A.volume)
+  })
+})

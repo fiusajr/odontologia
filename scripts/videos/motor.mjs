@@ -261,7 +261,7 @@ export async function gravar(roteiro, modo, opts) {
     const inicioQuadros = corte.quadros[0].t - T0
     const duracao = Math.round((corte.fim - corte.quadros[0].t) * 100) / 100
     const filtro = filtroMontagem({
-      largura: W, altura: H, falas: atrasosFalas(todas, inicioQuadros), duracao, volumeMusica: CONFIG.trilha.volume,
+      largura: W, altura: H, falas: atrasosFalas(todas, inicioQuadros), duracao, volumeMusica: CONFIG.series[roteiro.serie ?? 'A'].volume,
     })
     const parcial = path.join(tmp, 'saida.mp4')
     execFileSync(FFMPEG, [

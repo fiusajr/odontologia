@@ -63,7 +63,19 @@ function aparelho(tipo, src, pos) {
     `<iframe id="fcel" src="${escapar(src)}" width="390" height="844"></iframe></div>`
 }
 
-export function htmlPalco({ modo, titulo, subtitulo, demonstrativa, aparelhos, config, conversa = null }) {
+/** Miolo do cartão final: a Série A pede demonstração; a Série B manda para a Ajuda. */
+function fechamento(serie, config) {
+  const e = escapar
+  const credito = `<div class="credito">${e(config.credito)}</div>`
+  if (serie === 'B') {
+    const contato = config.contatoSuporte ? `<div class="contato">${e(config.contatoSuporte)}</div>` : ''
+    return `<h1>Dúvidas?</h1><p>Consulte a Ajuda, no menu do sistema</p>${contato}${credito}`
+  }
+  return `<h1>${e(config.nome)}</h1><p>${e(config.slogan)}</p><div class="cta">Peça uma demonstração</div>` +
+    `<div class="contato">${e(config.contato)}</div>${credito}`
+}
+
+export function htmlPalco({ modo, titulo, subtitulo, demonstrativa, aparelhos, config, conversa = null, serie = 'A' }) {
   const [W, H] = DIMENSOES[modo]
   const L = LAYOUT[modo]
   const deitado = modo === 'deitado'
@@ -94,6 +106,11 @@ iframe{border:0;display:block;background:#fff}
 .marca{position:absolute;z-index:35;${L.marca};display:flex;align-items:center;gap:16px;color:#fff;font:800 40px 'Bricolage Grotesque'}
 .selo{position:absolute;${L.selo};color:#F6F8F8;font:600 24px 'Instrument Sans';padding:10px 20px;border-radius:999px;
  background:rgba(11,29,36,.7);border:2px solid rgba(240,138,162,.7);z-index:40}
+.caminho{position:absolute;z-index:35;top:44px;left:290px;height:56px;display:flex;align-items:center;padding:0 26px;border-radius:999px;
+ color:#D3E4E9;font:600 28px 'Instrument Sans';background:rgba(11,29,36,.88);transition:opacity .3s}
+.caminho:empty{opacity:0}
+.realce{position:absolute;z-index:45;border:4px solid #E0607E;border-radius:12px;box-shadow:0 0 0 6px rgba(224,96,126,.25);
+ pointer-events:none;animation:entra .25s ease-out}
 .leg{position:absolute;${L.leg};display:flex;align-items:center;justify-content:center;text-align:center;
  color:#fff;font-family:'Bricolage Grotesque';font-weight:700;line-height:1.15;padding:26px 40px;border-radius:28px;
  background:rgba(11,29,36,.88);border:2px solid rgba(224,96,126,.6);opacity:0;transform:translateY(16px);transition:all .45s;z-index:30}
@@ -130,14 +147,14 @@ iframe{border:0;display:block;background:#fff}
 @keyframes onda{to{transform:scale(4);opacity:0}}
 </style></head><body>
 <div class="marca">${LOGO}${e(config.nome)}</div>
+${serie === 'B' ? '<div class="caminho" id="caminho"></div>' : ''}
 ${demonstrativa ? '<div class="selo" id="selo">Cena demonstrativa</div>' : ''}
 ${devs}
 <div class="leg" id="leg"></div>
 <div class="cartao" id="abre"><div class="logo">${LOGO}</div>
  <h1>${e(titulo[0])}<br><em>${e(titulo[1])}</em></h1><p>${e(subtitulo)}</p></div>
 <div class="cartao off" id="fecha"><div class="logo">${LOGO}</div>
- <h1>${e(config.nome)}</h1><p>${e(config.slogan)}</p><div class="cta">Peça uma demonstração</div>
- <div class="contato">${e(config.contato)}</div><div class="credito">${e(config.credito)}</div></div>
+ ${fechamento(serie, config)}</div>
 <div id="cursor"><svg width="34" height="34" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#0F2C36" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
 </body></html>`
 }
