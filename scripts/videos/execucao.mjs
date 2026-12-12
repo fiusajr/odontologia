@@ -20,6 +20,11 @@ export function lerArgumentos(argv) {
 /**
  * Passadas (roteiro × modo) na ordem dos roteiros; reseta a demo antes de toda passada que altera dados.
  * `modos` null = todos os que cada roteiro tem (campo `modos`; padrão os dois).
+ * @param {{ id: string, alteraDados?: boolean, serie?: string, modos?: string[] }[]} roteiros
+ * @param {string[]} ids
+ * @param {string[] | null} modos
+ * @param {{ serie?: string | null }} [opcoes]
+ * @returns {{ id: string, modo: string, resetarDemo: boolean }[]}
  */
 export function planoExecucao(roteiros, ids, modos, { serie = null } = {}) {
   const conhecidos = new Set(roteiros.map((r) => r.id))

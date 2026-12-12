@@ -18,6 +18,7 @@ export function chaveFala(texto, voz) {
  * Comando que gera a fala pelo edge-tts do Python (mesmo serviço Edge TTS, acesso não oficial; risco
  * aceito pelo dono em 2026-12-11). A biblioteca Node (msedge-tts) deixou de funcionar em 2026-12-11; a do
  * Python acompanha as mudanças do serviço. VIDEOS_PYTHON troca o Python (padrão: python).
+ * @param {Record<string, string | undefined>} [env]
  */
 export function comandoEdgeTts(texto, voz, destino, env = process.env) {
   return {

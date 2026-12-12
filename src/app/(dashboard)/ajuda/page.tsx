@@ -4,6 +4,8 @@ import { lerCapitulo, lerGeracao } from '@/lib/ajuda/manual'
 import { ConteudoMarkdown } from '@/components/ajuda/ConteudoMarkdown'
 import { IndiceManual } from '@/components/ajuda/IndiceManual'
 import { CapaImpressao } from '@/components/ajuda/CapaImpressao'
+import { VideosCapitulo } from '@/components/ajuda/VideosCapitulo'
+import { videosDoCapitulo } from '@/content/ajuda/videos'
 
 export const metadata = { title: 'Ajuda — Manual do sistema' }
 
@@ -46,6 +48,7 @@ export default function AjudaPage() {
                     <h2 className="font-display text-2xl font-bold text-tinta">
                       <span className="text-tinta-4 font-semibold mr-2">{INDICE.indexOf(c) + 1}.</span>{c.titulo}
                     </h2>
+                    <VideosCapitulo videos={videosDoCapitulo(c.slug)} />
                     {texto
                       ? <ConteudoMarkdown texto={texto} />
                       : <p className="mt-3 text-[15px] text-tinta-3">Capítulo em preparação.</p>}

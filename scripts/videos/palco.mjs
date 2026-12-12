@@ -75,6 +75,11 @@ function fechamento(serie, config) {
     `<div class="contato">${e(config.contato)}</div>${credito}`
 }
 
+/**
+ * @param {{ modo: 'deitado' | 'em-pe', titulo: string[], subtitulo: string, demonstrativa: boolean,
+ *   aparelhos: { pc?: string, cel?: string }, config: Record<string, any>, conversa?: { nome: string } | null,
+ *   serie?: string }} opcoes
+ */
 export function htmlPalco({ modo, titulo, subtitulo, demonstrativa, aparelhos, config, conversa = null, serie = 'A' }) {
   const [W, H] = DIMENSOES[modo]
   const L = LAYOUT[modo]
