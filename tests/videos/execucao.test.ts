@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { planoExecucao, resumirExecucao, variaveisFaltando } from '../../scripts/videos/execucao.mjs'
+import { lerArgumentos, planoExecucao, resumirExecucao, variaveisFaltando } from '../../scripts/videos/execucao.mjs'
 
 const r = (id: string, alteraDados: boolean) => ({ id, alteraDados })
 
@@ -19,6 +19,23 @@ describe('planoExecucao', () => {
   })
   test('recusa id desconhecido', () => {
     expect(() => planoExecucao([r('a5', true)], ['zz'], ['deitado'])).toThrow('roteiro desconhecido: zz')
+  })
+
+  const b3 = { id: 'b3', alteraDados: true, serie: 'B', modos: ['deitado'] }
+  test('sem modo pedido, grava os modos de cada roteiro', () => {
+    expect(planoExecucao([r('a8', false), b3], [], null).map((p) => `${p.id}:${p.modo}`)).toEqual(['a8:deitado', 'a8:em-pe', 'b3:deitado'])
+  })
+  test('filtra por série (sem série no roteiro = A)', () => {
+    expect(planoExecucao([r('a8', false), b3], [], null, { serie: 'B' }).map((p) => p.id)).toEqual(['b3'])
+    expect(planoExecucao([r('a8', false), b3], [], ['deitado'], { serie: 'A' }).map((p) => p.id)).toEqual(['a8'])
+  })
+  test('modo pedido para todos pula quem não tem', () => {
+    expect(planoExecucao([r('a8', false), b3], [], ['em-pe']).map((p) => p.id)).toEqual(['a8'])
+  })
+  test('modo que o vídeo pedido não tem, ou nada a gravar, é erro', () => {
+    expect(() => planoExecucao([b3], ['b3'], ['em-pe'])).toThrow('b3 não tem a versão em-pe')
+    expect(() => planoExecucao([b3], [], ['em-pe'])).toThrow('nenhum vídeo para gravar')
+    expect(() => planoExecucao([b3], ['b3'], null, { serie: 'A' })).toThrow('nenhum vídeo para gravar')
   })
 })
 
@@ -45,5 +62,17 @@ describe('variaveisFaltando', () => {
   test('nada falta quando a variável existe ou o roteiro não está no plano', () => {
     expect(variaveisFaltando(roteiros, [{ id: 'a4' }], { PORTAL_SECRET: 'x' })).toEqual([])
     expect(variaveisFaltando(roteiros, [{ id: 'a8' }], {})).toEqual([])
+  })
+})
+
+describe('lerArgumentos', () => {
+  test('lê ids, modo e série', () => {
+    expect(lerArgumentos(['b3', '--modo=deitado', '--serie=B'])).toEqual({ ids: ['b3'], modo: 'deitado', serie: 'B' })
+    expect(lerArgumentos([])).toEqual({ ids: [], modo: null, serie: null })
+  })
+  test('recusa valor ou opção inválida', () => {
+    expect(() => lerArgumentos(['--modo=lado'])).toThrow('--modo deve ser deitado ou em-pe')
+    expect(() => lerArgumentos(['--serie=C'])).toThrow('--serie deve ser A ou B')
+    expect(() => lerArgumentos(['--seri=B'])).toThrow('opção desconhecida: --seri=B')
   })
 })
