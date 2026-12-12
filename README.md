@@ -652,3 +652,51 @@ npm run manual       # em outro
 - `npm run demo` cria (ou atualiza) o login `demo@manual.local` com a "Clínica Demonstração" e recria **só os dados dessa clínica**, com datas em volta de hoje. A senha é gerada a cada execução e gravada em `MANUAL_EMAIL`/`MANUAL_SENHA` no `.env.local`. Também serve para testar o sistema com dados completos: entre com esse login.
 - `npm run manual` entra com essa conta, fotografa cada tela e gera o PDF. Se alguma captura falhar, ele lista quais e não gera o PDF.
 - Nas capturas, campos de chave (OpenAI, Asaas, WhatsApp) aparecem com valores falsos, e nada é salvo.
+
+## Vídeos de demonstração
+
+Vídeos curtos de cada diferencial (Série A), gravados no navegador com a "Clínica Demonstração", com narração, legendas e música. Cada vídeo sai em dois formatos: deitado (1920×1080, para apresentação e YouTube) e em pé (1080×1920, para Reels e Stories). Todos terminam com "Peça uma demonstração".
+
+| Id | Vídeo |
+|----|-------|
+| `a5-orcamento` | Orçamento aprovado pelo celular |
+| `a1-ok-dental` | Comando de voz "Ok Dental" (cena demonstrativa) |
+| `a2-ia-prontuario` | IA no prontuário (cena demonstrativa) |
+| `a3-agente-whatsapp` | Agente no WhatsApp marca consulta (cena demonstrativa) |
+| `a4-portal` | Portal do paciente |
+| `a6-fluxo-atendimento` | Da chegada à saída |
+| `a7-cobranca` | Cobrança automática, livro-caixa e Receita Saúde |
+| `a8-indicadores` | Indicadores e avaliações |
+
+"Cena demonstrativa" (selo no vídeo): a voz, a IA e a conversa do WhatsApp são simuladas; o resto é o sistema de verdade.
+
+### Pré-requisitos (uma vez)
+
+- `npx playwright install chromium`
+- Python com o edge-tts: `python -m pip install --user edge-tts` (gera a narração). Outro Python: `VIDEOS_PYTHON=caminho/do/python`.
+- `PORTAL_SECRET` no `.env.local` (o vídeo do portal precisa; qualquer valor aleatório de 32+ caracteres em homologação).
+- Banco de **homologação**: os roteiros só mexem na Clínica Demonstração, mas criam dados fictícios nela (consultas marcadas, lembretes já enviados, avaliações).
+
+### Gerar
+
+```bash
+npm run demo                                   # cria a conta e os dados da Clínica Demonstração
+npx next build && npx next start -p 3000       # servidor de produção (NÃO use npm run dev)
+npm run videos                                 # em outro terminal: todos, nos dois formatos
+npm run videos -- a4-portal --modo=em-pe       # só um vídeo, só um formato
+```
+
+- Os arquivos saem em `videos/<id>-<formato>.mp4` (pasta fora do git). Quadros de conferência a cada 6 s ficam em `videos/conferencia/`; se uma cena falhar, a foto da tela fica em `videos/<id>-<formato>-erro.png`.
+- Roteiros que alteram dados rodam o `npm run demo` sozinhos antes de cada gravação. Ao terminar, rode `npm run demo` de novo para deixar a demo limpa.
+- Nada é enviado para fora: nenhum WhatsApp, e-mail ou chamada ao Asaas. As respostas da IA e da voz são simuladas no navegador.
+- A narração fica em cache (`videos/.cache/voz`), então só frases novas precisam de internet.
+
+### Trocar textos, contato e música
+
+- Nome, slogan, contato do cartão final, voz e música: `scripts/videos/config.mjs`. O contato ainda está como "[ contato a definir ]".
+- Falas, legendas e passos de cada vídeo: `scripts/videos/roteiros/<id>.mjs`.
+- A música "Wholesome", de Kevin MacLeod (incompetech.com), é CC BY 4.0: o crédito precisa aparecer. Ele já está no cartão final; ao postar, repita na legenda do post: `Música: Wholesome — Kevin MacLeod (incompetech.com), CC BY 4.0`.
+
+### Voz
+
+A narração usa o Edge TTS da Microsoft por acesso **não oficial** (o mesmo dos leitores do navegador Edge). Ele é gratuito, mas não tem contrato e pode parar ou mudar sem aviso; o risco foi aceito pelo dono em 2026-12-11. Se a Microsoft mudar o serviço, normalmente basta atualizar o edge-tts: `python -m pip install --user -U edge-tts`.
