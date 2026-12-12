@@ -59,3 +59,33 @@ export function mesmaSemana(a, b) {
   const seg = (ymd) => somarDias(ymd, -((diaSemana(ymd) + 6) % 7))
   return seg(a) === seg(b)
 }
+
+/** De segunda a sexta da semana depois da de `hoje` (férias do vídeo de bloqueio). */
+export function proximaSemanaUtil(hoje) {
+  const segunda = somarDias(hoje, 7 - ((diaSemana(hoje) + 6) % 7))
+  return { de: segunda, ate: somarDias(segunda, 4) }
+}
+
+const diaSaoPaulo = (isoTexto) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(isoTexto))
+
+/**
+ * Consultas do vídeo de remarcar, todas na mesma semana (nesta ou na próxima) e depois de `hoje`: duas ainda
+ * agendadas (a primeira muda de dia, a segunda é cancelada) e um horário de 1 h vazio para todos, num dia útil
+ * depois do da primeira. `consultas`: [{ paciente, status, start, end }], em ordem de horário.
+ */
+export function escolherRemarcacao(hoje, consultas) {
+  const todas = consultas.map((c) => ({ ...c, dia: diaSaoPaulo(c.start) }))
+  for (const base of [hoje, somarDias(hoje, 7)]) {
+    const [a, b] = todas.filter((c) => c.status === 'scheduled' && c.dia > hoje && mesmaSemana(c.dia, base))
+    if (!b) continue
+    for (let dia = somarDias(a.dia, 1); mesmaSemana(dia, a.dia) && diaSemana(dia) >= 1 && diaSemana(dia) <= 5; dia = somarDias(dia, 1)) {
+      const [livre] = horariosLivres({
+        dia, faixas: [['14:00', '18:00'], ['08:00', '12:00']], duracao: 60, quantos: 1, ocupados: todas.filter((c) => c.dia === dia),
+      })
+      if (!livre) continue
+      const so = (c) => ({ paciente: c.paciente, dia: c.dia })
+      return { remarcar: so(a), cancelar: so(b), destino: { dia, hora: livre.start.slice(11, 16) } }
+    }
+  }
+  throw new Error('faltam consultas agendadas na mesma semana — rode npm run demo')
+}

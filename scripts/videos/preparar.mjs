@@ -86,6 +86,18 @@ export async function horarioLivreDaClinica(db, clinicId, { duracao = 60 } = {})
   throw new Error('nenhum horário livre nos próximos dias da demo')
 }
 
+/** Consultas de toda a clínica a partir de `de` (AAAA-MM-DD), em ordem: { paciente, telefone, dentista, status, start, end }. */
+export async function consultasDaClinica(db, clinicId, de, ate = '2999-12-31') {
+  const { data, error } = await db.from('appointments')
+    .select('start_time, end_time, status, patients(name, phone), professionals(name)').eq('clinic_id', clinicId)
+    .gte('start_time', `${de}T00:00:00-03:00`).lte('start_time', `${ate}T23:59:59-03:00`).order('start_time')
+  if (error) throw new Error(`ler consultas: ${error.message}`)
+  return data.map((a) => ({
+    paciente: a.patients?.name, telefone: a.patients?.phone, dentista: a.professionals?.name,
+    status: a.status, start: a.start_time, end: a.end_time,
+  }))
+}
+
 /** Marca a consulta como o agente faz (mesma função do banco, origem 'whatsapp'). */
 export async function marcarComoAgente(db, { clinicId, patientId, professionalId, start, end, procedure }) {
   const { data, error } = await db.rpc('book_whatsapp_appointment', {

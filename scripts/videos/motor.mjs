@@ -63,6 +63,18 @@ async function entrar(browser, { url, email, senha }) {
 function ajudantes(page, falasExtras, dirVoz, T0, modo, serie) {
   const pausa = (ms) => page.waitForTimeout(ms)
   const apagarRealce = () => page.evaluate(() => document.querySelectorAll('.realce').forEach((e) => e.remove()))
+  /** Destaca o campo, aponta e troca o valor. Contorna de novo depois: a janela pode mudar de tamanho com a troca. */
+  async function trocarValor(loc, trocar) {
+    await c.destacar(loc)
+    await c.apontar(loc)
+    await pausa(400)
+    await apagarRealce()
+    await trocar()
+    await pausa(600)
+    await c.destacar(loc)
+    await pausa(700)
+    await apagarRealce()
+  }
   const c = {
     page,
     modo,
@@ -138,14 +150,9 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo, serie) {
       await page.mouse.click(x, y)
     },
     /** Escolhe numa lista (select). A lista aberta é do sistema operacional e não sai no vídeo: destaca e troca. */
-    async escolher(loc, opcao) {
-      const apagar = await c.destacar(loc)
-      await c.apontar(loc)
-      await pausa(400)
-      await loc.selectOption(opcao)
-      await pausa(900)
-      await apagar()
-    },
+    escolher: (loc, opcao) => trocarValor(loc, () => loc.selectOption(opcao)),
+    /** Preenche um campo de data ('AAAA-MM-DD'). O calendário do navegador também não sai no vídeo. */
+    preencherData: (loc, ymd) => trocarValor(loc, () => loc.fill(ymd)),
     esconderCursor: () => page.evaluate(() => { document.getElementById('cursor').style.opacity = 0 }),
     recarregar: (qual) => page.evaluate((q) => { const f = document.getElementById(q === 'pc' ? 'fpc' : 'fcel'); f.src = f.src }, qual),
     /**

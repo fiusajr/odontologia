@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { proximoDiaDeAtendimento, horariosLivres, linhaOferta, mesmaSemana } from '../../scripts/videos/agenda.mjs'
+import { proximoDiaDeAtendimento, horariosLivres, linhaOferta, mesmaSemana, proximaSemanaUtil, escolherRemarcacao } from '../../scripts/videos/agenda.mjs'
 
 const semana = { 1: [['08:00', '12:00']], 6: [['08:00', '10:00']] } // seg e sáb
 
@@ -42,5 +42,46 @@ describe('mesmaSemana', () => {
   test('a agenda começa na segunda', () => {
     expect(mesmaSemana('2026-12-11', '2026-12-12')).toBe(true)
     expect(mesmaSemana('2026-12-11', '2026-12-14')).toBe(false)
+  })
+})
+
+describe('proximaSemanaUtil', () => {
+  test('de segunda a sexta da semana seguinte', () => {
+    expect(proximaSemanaUtil('2026-12-12')).toEqual({ de: '2026-12-14', ate: '2026-12-18' }) // sábado
+    expect(proximaSemanaUtil('2026-12-14')).toEqual({ de: '2026-12-21', ate: '2026-12-25' }) // segunda
+    expect(proximaSemanaUtil('2026-12-13')).toEqual({ de: '2026-12-14', ate: '2026-12-18' }) // domingo
+  })
+})
+
+describe('escolherRemarcacao', () => {
+  // Como o banco devolve: UTC. 14h de São Paulo = 17h UTC.
+  const consulta = (paciente: string, dia: string, horaUtc: number, status = 'scheduled') =>
+    ({ paciente, status, start: `${dia}T${horaUtc}:00:00+00:00`, end: `${dia}T${horaUtc + 1}:00:00+00:00` })
+
+  test('remarca a primeira agendada, cancela a seguinte e acha um horário livre noutro dia da mesma semana', () => {
+    const r = escolherRemarcacao('2026-12-12', [
+      consulta('Beto', '2026-12-14', 11, 'confirmed'),
+      consulta('Maria', '2026-12-14', 17),
+      consulta('Carlos', '2026-12-15', 12),
+      consulta('Roberto', '2026-12-15', 17),
+    ])
+    expect(r).toEqual({
+      remarcar: { paciente: 'Maria', dia: '2026-12-14' }, cancelar: { paciente: 'Carlos', dia: '2026-12-15' },
+      destino: { dia: '2026-12-15', hora: '15:00' },
+    })
+  })
+
+  test('não usa as consultas de hoje e passa para a semana seguinte se faltar par', () => {
+    const r = escolherRemarcacao('2026-12-10', [
+      consulta('Hoje', '2026-12-10', 17), consulta('Sozinha', '2026-12-11', 17),
+      consulta('Ana', '2026-12-14', 17), consulta('Bia', '2026-12-14', 18),
+    ])
+    expect(r.remarcar).toEqual({ paciente: 'Ana', dia: '2026-12-14' })
+    expect(r.cancelar).toEqual({ paciente: 'Bia', dia: '2026-12-14' })
+    expect(r.destino).toEqual({ dia: '2026-12-15', hora: '14:00' })
+  })
+
+  test('para quando não há par de consultas agendadas', () => {
+    expect(() => escolherRemarcacao('2026-12-12', [])).toThrow('consultas agendadas')
   })
 })
