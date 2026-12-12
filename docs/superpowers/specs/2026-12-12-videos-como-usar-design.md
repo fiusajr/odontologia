@@ -43,33 +43,42 @@ Quem assiste: dono da clínica (configuração), recepção (agenda, pacientes, 
 | # | Vídeo | Capítulo (`slug`) | O que ensina |
 |---|---|---|---|
 | B1 | Primeiros passos | `checklist` | a ordem de implantação e o cartão "Primeiros passos" |
-| B2 | Dados da clínica e profissionais | `clinica` | preencher os dados da clínica; cadastrar um dentista |
+| B2 | Dados da clínica e profissionais | `clinica` e `profissionais` | preencher os dados da clínica; cadastrar um dentista |
 | B3 | Marcar uma consulta | `agenda` | clicar no horário, escolher paciente, profissional e duração, salvar |
 | B4 | Confirmar, remarcar e mudar a situação | `agenda` | detalhes da consulta, Confirmar, Editar, selo da situação, desmarcar x excluir |
 | B5 | Bloquear férias e feriados | `agenda` | Bloquear agenda, a faixa listrada, quem já tinha consulta |
 | B6 | Cadastrar um paciente | `pacientes` | cadastro e onde completar os dados |
 | B7 | Anamnese | `pacientes` | preencher a ficha de saúde na ficha do paciente |
 | B8 | Odontograma e tratamentos | `pacientes` | lançar um tratamento no dente e acompanhar |
-| B9 | Evoluções | `pacientes` | registrar o que foi feito |
+| B9 | Evoluções | `pacientes` | na Agenda, consulta → Adicionar evolução; depois, a aba Evoluções da ficha |
 | B10 | Criar e enviar um orçamento | `orcamentos` | criar, enviar, ver no funil |
 | B11 | Mensagens automáticas | `config-mensagens` | conexão (explicada), horário de envio, ligar uma mensagem |
 | B12 | Receber pagamentos | `financeiro` | lançar e receber, lista A receber |
 | B13 | Despesas e fluxo de caixa | `financeiro` | lançar e pagar uma despesa, ler o fluxo |
-| B14 | Guias e lotes de convênio | `convenios` | criar a guia, registrar a resposta, montar o lote |
+| B14 | Guias e lotes de convênio | `convenios` | criar a guia, registrar a resposta, conferir o lote, marcar Digitado e Marcar como enviado |
 
 Cada roteiro parte do capítulo do manual. Se a tela real divergir do texto, vale a tela: o roteiro segue a
 tela e o capítulo é corrigido na mesma entrega.
 
-**Sem envio externo:**
-- B5 para na lista de pacientes com consulta no período; não envia aviso.
-- B10 mostra o ponto de envio sem disparar mensagem.
-- B11 mostra a tela de conexão e explica em voz e legenda a leitura do QR Code, sem conectar.
+**WhatsApp simulado como conectado (B5, B10, B11).** A clínica demo não tem WhatsApp, e a tela mostraria avisos
+de erro que o cliente não vê no dia a dia. Nesses três vídeos, o navegador da gravação recebe "conectado" e os
+vídeos levam o selo "Cena demonstrativa". Nada sai de verdade:
+- o preparo para com erro se a clínica demo tiver uma conexão real de WhatsApp;
+- **B5:** o bloqueio é salvo de verdade, para a faixa listrada aparecer. O envio dos avisos é respondido pelo
+  navegador, sem chegar ao servidor.
+- **B10:** o clique em Enviar vai ao servidor, que sem WhatsApp só cria o link e marca o orçamento como enviado.
+  O navegador troca apenas o aviso de "desconectado" pelo de "enviado". Assim o orçamento aparece no funil.
+- **B11:** começa na tela desconectada, explica a leitura do QR Code em voz e legenda, sem mostrar um QR Code
+  real, e segue com a tela conectada. Ligar a mensagem grava só na clínica demo.
 
-Os roteiros não usam IA nem voz simulada, então não levam o selo "Cena demonstrativa". O B9 ensina a
-evolução digitada; a gravação por IA é só citada.
+Os demais vídeos não simulam nada e não levam o selo. O B9 ensina a evolução digitada; a gravação por IA é só
+citada.
+
+**Dados que faltam na demo:** o B14 precisa de um tratamento de convênio ainda sem guia. Entre a resposta da
+operadora e o lote, o tratamento precisa ser concluído, porque é isso que o põe no lote. O vídeo mostra esse passo.
 
 **Ordem de produção:** B3 primeiro, como modelo. Depois por bloco: B4–B5, B6–B9, B10–B11, B12–B14, B1–B2.
-B1 e B2 ficam por último porque precisam de uma clínica com cara de nova (ver seção 5).
+B1 e B2 ficam por último porque precisam de um preparo próprio (ver seção 5).
 
 **Aprovação:** o dono aprova o B3 antes dos demais. Depois, aprova um bloco de cada vez.
 
@@ -87,9 +96,13 @@ B1 e B2 ficam por último porque precisam de uma clínica com cara de nova (ver 
 - **Fechamento:** "Dúvidas?" / "Consulte a Ajuda, no menu do sistema", com o crédito da música. Sem botão
   "Peça uma demonstração". Se `contatoSuporte` estiver preenchido na configuração, ele aparece; vazio, a
   linha some. Assim a Série B não espera o dono definir o contato.
-- **Dados:** Clínica Demonstração, com `npm run demo` antes de todo roteiro que altera dados. Para B1 e B2, o
-  preparo deixa a clínica demo com o cartão "Primeiros passos" visível; o `npm run demo` seguinte restaura.
-  Se o cartão não puder ser mostrado sem mexer fora da clínica demo, B1 mostra só o capítulo e as telas.
+- **Dados:** Clínica Demonstração, com `npm run demo` antes de todo roteiro que altera dados.
+- **B1:** a clínica demo continua com seus dados e o preparo só faz o cartão "Primeiros passos" voltar a aparecer,
+  com parte dos itens já marcada, como acontece no meio da implantação. **B2:** o preparo esvazia alguns campos
+  da clínica para o vídeo mostrar o preenchimento. Nenhum dos dois apaga os pacientes.
+- **Limpeza completa:** hoje o `npm run demo` não desfaz bloqueios de agenda, mensagens ligadas e horário de
+  envio, tabela particular nem o cartão de primeiros passos. Ele passa a restaurar tudo o que a Série B altera,
+  sempre só na clínica demo. Sem isso, um vídeo apareceria com sobras de outro, inclusive na Série A.
 
 ## 6. Motor (`scripts/videos/`)
 
@@ -104,7 +117,8 @@ B1 e B2 ficam por último porque precisam de uma clínica com cara de nova (ver 
 
 ## 7. Ajuda (`/ajuda`)
 
-- **Cadastro dos vídeos** em `src/content/ajuda/videos.ts`: `{ id, capitulo, titulo, duracao, youtubeId }`.
+- **Cadastro dos vídeos** em `src/content/ajuda/videos.ts`: `{ id, capitulos, titulo, duracao, youtubeId }`.
+  Um vídeo pode aparecer em mais de um capítulo (B2).
   Entra na lista só o vídeo já publicado; capítulo sem vídeo fica como hoje.
 - **Onde aparece:** no alto do capítulo, logo abaixo do título, na ordem da lista.
 
@@ -124,7 +138,7 @@ Para que serve
 - **Nada do YouTube é carregado antes do clique** (página rápida e sem rastreio de quem só lê). O player usa
   `youtube-nocookie.com`.
 - Abaixo do player, o link "Abrir no YouTube", para redes que bloqueiam o player e para compartilhar.
-- **PDF do manual:** os cartões não saem na impressão.
+- **PDF do manual:** os cartões não saem na impressão. Se algum capítulo for corrigido, o PDF é gerado de novo.
 - Celular: um cartão por linha. Teclado e leitor de tela: cartão é botão com o título do vídeo.
 
 ## 8. Publicação
@@ -143,7 +157,7 @@ O YouTube não troca o arquivo de um vídeo publicado. Se uma tela mudar, é um 
 
 - **Puras, Vitest:** séries e modos no plano de execução; fechamento e caminho no palco (com textos
   escapados); volume por série; texto de `publicar-b.md`.
-- **Ajuda:** todo `capitulo` de `videos.ts` existe no índice; `youtubeId` tem formato válido e não se repete;
+- **Ajuda:** todo capítulo citado em `videos.ts` existe no índice; `youtubeId` tem formato válido e não se repete;
   capítulo sem vídeo não mostra nada; o iframe só existe depois do clique.
 - **Vídeos:** conferência dos quadros por mim e aprovação do dono. Um vídeo da Série A é regravado para
   confirmar que nada mudou nele.
