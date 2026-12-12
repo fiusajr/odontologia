@@ -10,5 +10,9 @@ import a8 from './a8-indicadores.mjs'
 import b3 from './b3-marcar-consulta.mjs'
 import b4 from './b4-confirmar-remarcar.mjs'
 import b5 from './b5-bloquear-agenda.mjs'
+import b6 from './b6-cadastrar-paciente.mjs'
+import b7 from './b7-anamnese.mjs'
+import b8 from './b8-odontograma-tratamentos.mjs'
+import b9 from './b9-evolucoes.mjs'
 
-export const ROTEIROS = [a5, a1, a2, a3, a4, a6, a7, a8, b3, b4, b5]
+export const ROTEIROS = [a5, a1, a2, a3, a4, a6, a7, a8, b3, b4, b5, b6, b7, b8, b9]

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { proximoDiaDeAtendimento, horariosLivres, linhaOferta, mesmaSemana, proximaSemanaUtil, escolherRemarcacao } from '../../scripts/videos/agenda.mjs'
+import { proximoDiaDeAtendimento, horariosLivres, linhaOferta, mesmaSemana, proximaSemanaUtil, escolherRemarcacao, ultimaAtendida } from '../../scripts/videos/agenda.mjs'
 
 const semana = { 1: [['08:00', '12:00']], 6: [['08:00', '10:00']] } // seg e sáb
 
@@ -83,5 +83,17 @@ describe('escolherRemarcacao', () => {
 
   test('para quando não há par de consultas agendadas', () => {
     expect(() => escolherRemarcacao('2026-12-12', [])).toThrow('consultas agendadas')
+  })
+})
+
+describe('ultimaAtendida', () => {
+  const c = (paciente: string, dia: string, status = 'completed') => ({ paciente, status, start: `${dia}T17:00:00+00:00` })
+  const lista = [c('Ana', '2026-12-10'), c('Maria', '2026-12-11'), c('Domingo', '2026-12-06'), c('Futura', '2026-12-14', 'scheduled')]
+  test('a mais recente já atendida, sem os pacientes de fora', () => {
+    expect(ultimaAtendida('2026-12-12', lista, ['Maria'])).toEqual({ paciente: 'Ana', dia: '2026-12-10' })
+  })
+  test('em atendimento também vale, e domingo não aparece na agenda', () => {
+    expect(ultimaAtendida('2026-12-12', [c('Leo', '2026-12-12', 'in_progress')], [])).toEqual({ paciente: 'Leo', dia: '2026-12-12' })
+    expect(() => ultimaAtendida('2026-12-12', [c('Domingo', '2026-12-06')], [])).toThrow('consulta já atendida')
   })
 })

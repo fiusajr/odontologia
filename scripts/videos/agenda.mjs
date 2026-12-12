@@ -89,3 +89,13 @@ export function escolherRemarcacao(hoje, consultas) {
   }
   throw new Error('faltam consultas agendadas na mesma semana — rode npm run demo')
 }
+
+/** Consulta mais recente já atendida (ou em atendimento) que aparece na agenda, fora os pacientes de `exceto`. */
+export function ultimaAtendida(hoje, consultas, exceto) {
+  const c = consultas
+    .map((x) => ({ paciente: x.paciente, status: x.status, start: x.start, dia: diaSaoPaulo(x.start) }))
+    .filter((x) => ['completed', 'in_progress'].includes(x.status) && x.dia <= hoje && diaSemana(x.dia) !== 0 && !exceto.includes(x.paciente))
+    .sort((a, b) => (a.start < b.start ? -1 : 1)).at(-1)
+  if (!c) throw new Error('nenhuma consulta já atendida — rode npm run demo')
+  return { paciente: c.paciente, dia: c.dia }
+}

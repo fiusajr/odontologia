@@ -2,6 +2,7 @@
 import { consultasDaClinica, hojeSaoPaulo } from '../preparar.mjs'
 import { escolherRemarcacao } from '../agenda.mjs'
 import { abrirNaSemana, consulta } from './tela-agenda.mjs'
+import { campo } from './tela.mjs'
 
 const ZOOM = 1.6
 
@@ -9,7 +10,6 @@ const popup = (c) => c.pc.locator('div.fixed').filter({ has: c.pc.getByRole('but
 const situacao = (c) => c.pc.getByLabel('Mudar situação')
 const editar = (c) => c.pc.getByRole('button', { name: 'Editar', exact: true })
 const janela = (c) => c.pc.getByRole('heading', { name: 'Editar consulta' })
-const campo = (c, rotulo, tipo) => c.pc.locator('form').getByText(rotulo, { exact: true }).locator('xpath=..').locator(tipo).first()
 
 export default {
   id: 'b4-confirmar-remarcar',

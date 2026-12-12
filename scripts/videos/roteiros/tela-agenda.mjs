@@ -10,7 +10,8 @@ export const consulta = (c, dia, paciente) => coluna(c, dia).locator('.fc-event'
 /** Abre a agenda na semana de `dia` antes de gravar (o cartão de abertura cobre a tela: clique direto no botão). */
 export async function abrirNaSemana(c, dia) {
   await c.pc.locator('.fc-event').first().waitFor()
-  if (!mesmaSemana(hojeSaoPaulo(), dia)) await c.pc.getByRole('button', { name: 'Próximo' }).dispatchEvent('click')
+  const hoje = hojeSaoPaulo()
+  if (!mesmaSemana(hoje, dia)) await c.pc.getByRole('button', { name: dia > hoje ? 'Próximo' : 'Anterior' }).dispatchEvent('click')
   await coluna(c, dia).locator('.fc-event').first().waitFor()
 }
 
