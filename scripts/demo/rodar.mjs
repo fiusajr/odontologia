@@ -8,20 +8,11 @@ import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { montarDados, snapshotAprovacao, novoToken } from './dados.mjs'
 import { atualizarEnv } from './env.mjs'
+import { LIMPEZA, CLINICA_INICIAL, MENSAGENS_LIGADAS } from './restauracao.mjs'
 
 const EMAIL = 'demo@manual.local'
 const CLINICA = 'Clínica Demonstração'
 const ARQ_ENV = path.resolve(import.meta.dirname, '../../.env.local')
-
-// Apagadas nesta ordem (filhos antes dos pais), sempre filtrando pela clínica demo.
-const LIMPEZA = [
-  'messages', 'conversations', 'budget_events', 'budget_signatures', 'budget_links', 'health_receipts',
-  'fiscal_invoices', 'insurance_guide_items', 'insurance_guides', 'insurance_batches', 'commission_closings',
-  'inventory_movements', 'inventory_kit_items', 'inventory_kits', 'inventory_lots', 'inventory_items',
-  'prosthetic_events', 'prosthetics', 'laboratories', 'payments', 'evolutions', 'anamneses', 'documents',
-  'treatments', 'budgets', 'appointments', 'expenses', 'expense_recurrences', 'cash_balances',
-  'insurance_plan_procedures', 'patients', 'insurance_plans', 'ai_usage',
-]
 
 function falhar(msg) {
   console.error(`\n✖ ${msg}\n`)
@@ -100,7 +91,9 @@ async function main() {
   })
 
   console.log('Gravando os dados…')
-  await ok(db.from('clinics').update(demo.clinica).eq('id', clinicId), 'atualizar a clínica')
+  await ok(db.from('clinics').update({ ...demo.clinica, ...CLINICA_INICIAL }).eq('id', clinicId), 'atualizar a clínica')
+  await ok(db.from('message_settings').update({ enabled: false }).eq('clinic_id', clinicId), 'desligar as mensagens')
+  await ok(db.from('message_settings').update({ enabled: true }).eq('clinic_id', clinicId).in('type', MENSAGENS_LIGADAS), 'ligar as mensagens padrão')
   await ok(db.from('professionals').update(demo.dono).eq('id', dono.id), 'atualizar o profissional dono')
   for (const [tabela, linhas] of demo.insercoes) {
     for (let i = 0; i < linhas.length; i += 500) await ok(db.from(tabela).insert(linhas.slice(i, i + 500)), `gravar ${tabela}`)
