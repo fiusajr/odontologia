@@ -3,6 +3,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+import { horariosLivres, proximoDiaDeAtendimento } from './agenda.mjs'
 
 export const CLINICA_DEMO = 'Clínica Demonstração'
 
@@ -56,6 +57,26 @@ export async function consultasDoDia(db, clinicId, professionalId, dia) {
     .gte('start_time', `${dia}T00:00:00-03:00`).lt('start_time', `${dia}T23:59:59-03:00`)
   if (error) throw new Error(`ler consultas: ${error.message}`)
   return data.map((a) => ({ start: a.start_time, end: a.end_time }))
+}
+
+/**
+ * Próximo dia com `duracao` min livres para a clínica toda (nenhum dentista ocupado, para a célula da agenda
+ * aparecer vazia) e as iniciais dos horários. Devolve { dia, hora: 'HH:MM', pacientesDoDia: ids }.
+ */
+export async function horarioLivreDaClinica(db, clinicId, { duracao = 60 } = {}) {
+  let dia = hojeSaoPaulo()
+  for (let n = 0; n < 10; n++) {
+    dia = proximoDiaDeAtendimento(dia, { 1: [['08:00', '18:00']], 2: [['08:00', '18:00']], 3: [['08:00', '18:00']], 4: [['08:00', '18:00']], 5: [['08:00', '18:00']] })
+    const { data, error } = await db.from('appointments').select('patient_id, start_time, end_time').eq('clinic_id', clinicId)
+      .gte('start_time', `${dia}T00:00:00-03:00`).lte('start_time', `${dia}T23:59:59-03:00`)
+    if (error) throw new Error(`ler consultas: ${error.message}`)
+    const [livre] = horariosLivres({
+      dia, faixas: [['14:00', '18:00'], ['08:00', '12:00']], duracao, quantos: 1,
+      ocupados: data.map((a) => ({ start: a.start_time, end: a.end_time })),
+    })
+    if (livre) return { dia, hora: livre.start.slice(11, 16), pacientesDoDia: data.map((a) => a.patient_id) }
+  }
+  throw new Error('nenhum horário livre nos próximos dias da demo')
 }
 
 /** Marca a consulta como o agente faz (mesma função do banco, origem 'whatsapp'). */

@@ -127,6 +127,25 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo, serie) {
       await c.clicar(loc, { toque })
       await loc.pressSequentially(texto, { delay: atraso })
     },
+    /** Clica num ponto do palco (ex.: horário vazio da agenda, que não é um elemento só). */
+    async clicarEm({ x, y }) {
+      await page.evaluate(([x, y]) => {
+        const k = document.getElementById('cursor')
+        k.classList.remove('toque'); k.style.opacity = 1; k.style.transform = `translate(${x}px,${y}px)`
+      }, [x, y])
+      await page.mouse.move(x, y, { steps: 12 })
+      await pausa(1000)
+      await page.mouse.click(x, y)
+    },
+    /** Escolhe numa lista (select). A lista aberta é do sistema operacional e não sai no vídeo: destaca e troca. */
+    async escolher(loc, opcao) {
+      const apagar = await c.destacar(loc)
+      await c.apontar(loc)
+      await pausa(400)
+      await loc.selectOption(opcao)
+      await pausa(900)
+      await apagar()
+    },
     esconderCursor: () => page.evaluate(() => { document.getElementById('cursor').style.opacity = 0 }),
     recarregar: (qual) => page.evaluate((q) => { const f = document.getElementById(q === 'pc' ? 'fpc' : 'fcel'); f.src = f.src }, qual),
     /**
@@ -217,7 +236,8 @@ export async function gravar(roteiro, modo, opts) {
     const trilha = await garantirTrilha(path.join(opts.dirCache, 'musica'))
 
     cenaAtual = 'abertura do navegador'
-    browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+    // --lang: os campos de data nativos seguem o idioma do navegador, não o `locale` da página.
+    browser = await chromium.launch({ args: ['--lang=pt-BR', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
     const sessao = await entrar(browser, opts)
     const ctx = await browser.newContext({ ...CONTEXTO, viewport: { width: W, height: H }, storageState: sessao })
     ctx.setDefaultTimeout(ESPERA)
