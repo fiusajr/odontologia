@@ -11,6 +11,8 @@ import { ROTEIROS } from './roteiros/index.mjs'
 import { lerArgumentos, planoExecucao, resumirExecucao, variaveisFaltando } from './execucao.mjs'
 import { clienteDemo } from './preparar.mjs'
 import { gravar, extrairConferencia } from './motor.mjs'
+import { textoPublicacao } from './publicar.mjs'
+import CONFIG from './config.mjs'
 
 const RAIZ = path.resolve(import.meta.dirname, '../..')
 const DIR_SAIDA = path.join(RAIZ, 'videos')
@@ -63,6 +65,10 @@ for (const p of plano) {
     console.log(`  ✖ ${e.message}`)
     resultados.push({ ...p, erro: e.message.replace(`${p.id} (${p.modo}), `, '') })
   }
+}
+
+if (resultados.some((x) => x.arquivo && ROTEIROS.find((r) => r.id === x.id).serie === 'B')) {
+  fs.writeFileSync(path.join(DIR_SAIDA, 'publicar-b.md'), textoPublicacao(ROTEIROS, CONFIG))
 }
 
 const { texto, falhou } = resumirExecucao(resultados)
