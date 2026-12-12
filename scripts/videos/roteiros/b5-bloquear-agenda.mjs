@@ -157,11 +157,9 @@ export default {
       fala: 'Enquanto o bloqueio existir, o atendente do WhatsApp e o portal do paciente não oferecem horários nesse período.',
       legenda: 'WhatsApp e portal não oferecem esses horários',
       async acao(c) {
-        await c.pc.locator('body').press('Escape')
+        // Clicar fora fecha o quadro e também solta o horário que o calendário deixou selecionado (azul).
+        await c.clicar(c.pc.getByRole('heading', { name: / de / }).first())
         await detalhes(c).waitFor({ state: 'detached' })
-        // Tira o mouse da agenda: some o retângulo azul do horário.
-        await c.esconderCursor()
-        await c.page.mouse.move(5, 5)
         await c.caminho(['Agenda'])
         await c.pausa(800)
       },

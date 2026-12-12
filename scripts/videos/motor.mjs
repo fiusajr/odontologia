@@ -63,16 +63,20 @@ async function entrar(browser, { url, email, senha }) {
 function ajudantes(page, falasExtras, dirVoz, T0, modo, serie) {
   const pausa = (ms) => page.waitForTimeout(ms)
   const apagarRealce = () => page.evaluate(() => document.querySelectorAll('.realce').forEach((e) => e.remove()))
-  /** Destaca o campo, aponta e troca o valor. Contorna de novo depois: a janela pode mudar de tamanho com a troca. */
+  /** Destaca o campo, aponta e troca o valor. O contorno acompanha: a janela pode mudar de tamanho com a troca. */
   async function trocarValor(loc, trocar) {
     await c.destacar(loc)
     await c.apontar(loc)
     await pausa(400)
-    await apagarRealce()
     await trocar()
-    await pausa(600)
-    await c.destacar(loc)
-    await pausa(700)
+    for (let n = 0; n < 13; n++) {
+      const b = await loc.boundingBox()
+      if (b) await page.evaluate((k) => {
+        const el = document.querySelector('.realce')
+        if (el) for (const p of ['left', 'top', 'width', 'height']) el.style[p] = `${k[p]}px`
+      }, caixaRealce(b))
+      await pausa(100)
+    }
     await apagarRealce()
   }
   const c = {
