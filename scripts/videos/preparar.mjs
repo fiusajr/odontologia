@@ -17,6 +17,13 @@ export async function clienteDemo(env) {
   return { db, clinicId: data[0].id }
 }
 
+/** Para a gravação se a clínica demo tiver WhatsApp cadastrado (em qualquer situação): aí uma mensagem poderia sair. */
+export async function exigirSemWhatsApp(db, clinicId) {
+  const { data, error } = await db.from('whatsapp_connections').select('status').eq('clinic_id', clinicId)
+  if (error) throw new Error(`conferir a conexão do WhatsApp: ${error.message}`)
+  if (data.length) throw new Error('a clínica demo tem um WhatsApp cadastrado; remova a conexão antes de gravar')
+}
+
 /** Nome e CPF do paciente do orçamento enviado pelo npm run demo (link MANUAL_ORCAMENTO_TOKEN). */
 export async function pacienteDoOrcamento(db, clinicId, token) {
   if (!token) throw new Error('MANUAL_ORCAMENTO_TOKEN vazio — rode npm run demo')
