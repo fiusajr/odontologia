@@ -11,6 +11,19 @@ import { listaConcat, atrasosFalas, filtroMontagem, aplicarCortes } from './temp
 import { falar, garantirTrilha, FFMPEG } from './audio.mjs'
 import { verificarLogin } from '../manual/util.mjs'
 
+/**
+ * Fala com outra voz (ex.: o dentista). Gerar a voz sem cache leva segundos: esse tempo sai do
+ * vídeo (semEspera), e a fala entra quando a geração termina.
+ */
+export function criarFalaExtra({ falar, agora, T0, pausa, semEspera, falasExtras, dirVoz }) {
+  return async (texto, voz) => {
+    const f = await semEspera(() => falar(texto, { dirCache: dirVoz, voz }), { manter: 0 })
+    falasExtras.push({ t: agora() - T0(), arquivo: f.arquivo })
+    await pausa(f.segundos * 1000 + 200)
+    return f.segundos
+  }
+}
+
 export const DIMENSOES = { deitado: [1920, 1080], 'em-pe': [1080, 1920] }
 const ESPERA = 60_000
 const CONTEXTO = { locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', colorScheme: 'light' }
@@ -142,13 +155,9 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo) {
     },
     cortadoDesde: (t) => c.cortes.filter((k) => k.ini >= t).reduce((s, k) => s + k.fim - k.ini, 0),
     /** Fala com outra voz (ex.: o dentista), dentro da cena; espera a fala terminar. */
-    async falaExtra(texto, voz) {
-      const f = await falar(texto, { dirCache: dirVoz, voz })
-      falasExtras.push({ t: agora() - T0(), arquivo: f.arquivo })
-      await pausa(f.segundos * 1000 + 200)
-      return f.segundos
-    },
+    falaExtra: (texto, voz) => falaExtra(texto, voz),
   }
+  const falaExtra = criarFalaExtra({ falar, agora, T0, pausa, semEspera: (fn, o) => c.semEspera(fn, o), falasExtras, dirVoz })
   return c
 }
 

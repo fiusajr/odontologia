@@ -29,7 +29,7 @@ export function comandoEdgeTts(texto, voz, destino, env = process.env) {
 async function gerarEdge(texto, voz, destino) {
   const { cmd, args } = comandoEdgeTts(texto, voz, destino)
   try {
-    execFileSync(cmd, args, { stdio: 'pipe' })
+    execFileSync(cmd, args, { stdio: 'pipe', timeout: 60_000 })
   } catch (e) {
     const saida = `${e.stderr ?? ''}${e.message}`
     if (e.code === 'ENOENT' || /No module named edge_tts/.test(saida)) {
