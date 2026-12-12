@@ -16,6 +16,12 @@ export function minutosEntre(inicio: string, fim: string): number {
   return Math.max(0, emMinutos(fim) - emMinutos(inicio))
 }
 
+/** Fim ao remarcar o início: mantém a duração (30 min se o fim não vinha depois do início), sem passar das 23:59. */
+export function fimAoMudarInicio(inicio: string, fim: string, novoInicio: string): string {
+  const novo = somarMinutos(novoInicio, minutosEntre(inicio, fim) || 30)
+  return novo > '23:59' ? '23:59' : novo
+}
+
 /** 15 → '15 min', 60 → '1h', 75 → '1h15'; 0 → '—'. */
 export function rotuloDuracao(min: number): string {
   if (min <= 0) return '—'

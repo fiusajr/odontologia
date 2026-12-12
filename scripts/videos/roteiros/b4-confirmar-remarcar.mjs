@@ -90,14 +90,14 @@ export default {
       },
     },
     {
-      fala: 'Agora, confira o fim. Escolha a duração da consulta, e o fim é calculado sozinho.',
-      legenda: 'Escolha a duração para acertar o fim',
+      fala: 'O fim acompanha sozinho, e a consulta continua com a mesma duração.',
+      legenda: 'O fim acompanha sozinho',
       async acao(c) {
-        const duracao = c.pc.locator('#campo-duracao')
-        await c.zoom('pc', duracao, ZOOM)
-        await c.escolher(duracao, '60')
-        const apagar = await c.destacar(campo(c, 'Fim', 'button'))
-        await c.pausa(1400)
+        const fim = campo(c, 'Fim', 'button')
+        await c.zoom('pc', fim, ZOOM)
+        const apagar = await c.destacar(fim)
+        await c.apontar(fim)
+        await c.pausa(1500)
         await apagar()
       },
     },

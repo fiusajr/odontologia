@@ -57,7 +57,7 @@ Clique em uma consulta da agenda para ver os detalhes. Na janela que abre, você
 ## Remarcar, mudar o status ou excluir
 
 1. Clique na consulta e depois em **Editar**.
-2. Mude o que precisar: **Profissional**, **Data**, **Início**, **Fim**, **Motivo da consulta**, **Observações** ou **Status**. Se mudar o **Início**, confira o **Fim**: escolha a **Duração** e ele é calculado sozinho.
+2. Mude o que precisar: **Profissional**, **Data**, **Início**, **Fim**, **Motivo da consulta**, **Observações** ou **Status**. Ao mudar o **Início**, o **Fim** acompanha e a duração continua a mesma; para mudar o tempo da consulta, escolha outra **Duração**.
 3. Clique em **Salvar alterações**. O botão **Confirmar**, no alto da janela, marca a consulta como confirmada sem precisar mudar o status à mão.
 
 Os status possíveis são **Agendado**, **Confirmado**, **Aguardando** (o paciente chegou), **Em atendimento**, **Concluído**, **Cancelado pelo paciente**, **Cancelado pelo dentista** e **Faltou**. Marcar **Faltou** é o que alimenta o índice de faltas em [Relatórios](#relatorios), e escolher quem cancelou separa os cancelamentos do paciente e do dentista. Quando o paciente desmarca pelo WhatsApp, a consulta já fica como **Cancelado pelo paciente**. Consultas canceladas antes dessa separação aparecem só como **Cancelado**.

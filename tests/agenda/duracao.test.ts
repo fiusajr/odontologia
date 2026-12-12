@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { somarMinutos, minutosEntre, rotuloDuracao, opcoesDuracao } from '@/lib/agenda/duracao'
+import { somarMinutos, minutosEntre, rotuloDuracao, opcoesDuracao, fimAoMudarInicio } from '@/lib/agenda/duracao'
 
 describe('somarMinutos', () => {
   it('soma minutos a um horário', () => {
@@ -49,5 +49,20 @@ describe('opcoesDuracao', () => {
 
   it('duração 0 não entra na lista', () => {
     expect(opcoesDuracao(0)).toEqual([15, 30, 45, 60, 75, 90, 120, 150, 180])
+  })
+})
+
+describe('fimAoMudarInicio', () => {
+  it('mantém a duração da consulta, para a frente e para trás', () => {
+    expect(fimAoMudarInicio('14:00', '15:00', '17:00')).toBe('18:00')
+    expect(fimAoMudarInicio('14:00', '15:10', '08:15')).toBe('09:25')
+  })
+
+  it('consulta com fim antes do início volta a ter 30 minutos', () => {
+    expect(fimAoMudarInicio('17:00', '15:00', '10:00')).toBe('10:30')
+  })
+
+  it('não passa do fim do dia', () => {
+    expect(fimAoMudarInicio('14:00', '15:00', '23:30')).toBe('23:59')
   })
 })

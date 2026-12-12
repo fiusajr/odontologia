@@ -8,7 +8,7 @@ import { ClockPicker } from './ClockPicker'
 import { CampoDuracao } from './CampoDuracao'
 import { CampoEtiquetas } from './CampoEtiquetas'
 import { mensagemErroEtiquetas, type Etiqueta } from '@/lib/agenda/etiquetas'
-import { somarMinutos, minutosEntre, minutosAteMeiaNoite } from '@/lib/agenda/duracao'
+import { somarMinutos, minutosEntre, minutosAteMeiaNoite, fimAoMudarInicio } from '@/lib/agenda/duracao'
 import type { Appointment, Professional } from '@/types'
 import { lerSituacao, opcoesSituacao, valorDaSituacao, type ValorSituacao } from '@/lib/agenda/situacao'
 
@@ -56,8 +56,6 @@ export function ModalEditarConsulta({
   const [error, setError]         = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [activePicker, setActivePicker] = useState<'start' | 'end' | null>(null)
-  // Duração escolhida: mudar o início mantém essa duração (sem escolha, o fim não muda, como antes).
-  const [duracaoEscolhida, setDuracaoEscolhida] = useState<number | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -65,7 +63,6 @@ export function ModalEditarConsulta({
     setDate(localDate(apt.start_time))
     setStartTime(localTime(apt.start_time))
     setEndTime(localTime(apt.end_time))
-    setDuracaoEscolhida(null)
     setProcedure(apt.procedure || '')
     setNotes(apt.notes || '')
     setTagIds(apt.tag_ids ?? [])
@@ -126,10 +123,9 @@ export function ModalEditarConsulta({
             onChange={(v) => {
               if (activePicker === 'start') {
                 setStartTime(v)
-                if (duracaoEscolhida) setEndTime(somarMinutos(v, duracaoEscolhida))
+                setEndTime(fimAoMudarInicio(startTime, endTime, v))
               } else {
                 setEndTime(v)
-                setDuracaoEscolhida(null)
               }
             }}
             onClose={() => setActivePicker(null)}
@@ -198,10 +194,7 @@ export function ModalEditarConsulta({
             <CampoDuracao
               minutos={minutosEntre(startTime, endTime)}
               maximo={minutosAteMeiaNoite(startTime)}
-              onChange={(d) => {
-                setDuracaoEscolhida(d)
-                setEndTime(somarMinutos(startTime, d))
-              }}
+              onChange={(d) => setEndTime(somarMinutos(startTime, d))}
             />
             <div>
               <label className="block text-sm font-medium text-tinta mb-1">Fim</label>
