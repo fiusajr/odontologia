@@ -59,7 +59,8 @@ export default {
         await c.zoom('pc', painel, ZOOM[c.modo])
         await c.pausa(400)
         await dentista(c, 'Confirma')
-        await campoEvolucao(c).waitFor()
+        // O prontuário leva alguns segundos para abrir: a espera sai do vídeo.
+        await c.semEspera(() => campoEvolucao(c).waitFor(), { manter: 0.6 })
         await c.pausa(300)
         await c.zoom('pc', campoEvolucao(c), ZOOM[c.modo])
       },
