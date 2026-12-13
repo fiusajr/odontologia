@@ -649,6 +649,100 @@ OPENAI_API_KEY_PLATAFORMA=qualquer npm run dev   # em um terminal (a chave falsa
 npm run manual       # em outro
 ```
 
+Com o servidor de produção (`npx next build` + `npx next start`) também funciona, mas os textos dos capítulos entram na build: mudou um `.md`, refaça a build antes do `npm run manual`.
+
 - `npm run demo` cria (ou atualiza) o login `demo@manual.local` com a "Clínica Demonstração" e recria **só os dados dessa clínica**, com datas em volta de hoje. A senha é gerada a cada execução e gravada em `MANUAL_EMAIL`/`MANUAL_SENHA` no `.env.local`. Também serve para testar o sistema com dados completos: entre com esse login.
 - `npm run manual` entra com essa conta, fotografa cada tela e gera o PDF. Se alguma captura falhar, ele lista quais e não gera o PDF.
 - Nas capturas, campos de chave (OpenAI, Asaas, WhatsApp) aparecem com valores falsos, e nada é salvo.
+
+## Vídeos de demonstração
+
+Vídeos curtos gravados no navegador com a "Clínica Demonstração", com narração, legendas e música. São duas séries:
+
+- **Série A — diferenciais:** para apresentar a clientes e postar nas redes.
+- **Série B — como usar:** passo a passo das tarefas do dia a dia, para quem já usa o sistema. Ficam no YouTube (não listados) e aparecem nos capítulos da Ajuda.
+
+### Série A
+
+Cada vídeo sai em dois formatos: deitado (1920×1080, para apresentação e YouTube) e em pé (1080×1920, para Reels e Stories). Todos terminam com "Peça uma demonstração".
+
+| Id | Vídeo |
+|----|-------|
+| `a5-orcamento` | Orçamento aprovado pelo celular |
+| `a1-ok-dental` | Comando de voz "Ok Dental" (cena demonstrativa) |
+| `a2-ia-prontuario` | IA no prontuário (cena demonstrativa) |
+| `a3-agente-whatsapp` | Agente no WhatsApp marca consulta (cena demonstrativa) |
+| `a4-portal` | Portal do paciente |
+| `a6-fluxo-atendimento` | Da chegada à saída |
+| `a7-cobranca` | Cobrança automática, livro-caixa e Receita Saúde |
+| `a8-indicadores` | Indicadores e avaliações |
+
+"Cena demonstrativa" (selo no vídeo): a voz, a IA e a conversa do WhatsApp são simuladas; o resto é o sistema de verdade.
+
+### Série B
+
+Só no formato deitado.
+
+| Id | Vídeo | Capítulo da Ajuda |
+|----|-------|-------------------|
+| `b1-primeiros-passos` | Primeiros passos | `checklist` |
+| `b2-clinica-profissionais` | Dados da clínica e profissionais | `clinica`, `profissionais` |
+| `b3-marcar-consulta` | Marcar uma consulta | `agenda` |
+| `b4-confirmar-remarcar` | Confirmar, remarcar e mudar a situação | `agenda` |
+| `b5-bloquear-agenda` | Bloquear a agenda (férias e feriados) | `agenda` |
+| `b6-cadastrar-paciente` | Cadastrar um paciente | `pacientes` |
+| `b7-anamnese` | Preencher a anamnese | `pacientes` |
+| `b8-odontograma-tratamentos` | Odontograma e tratamentos | `pacientes` |
+| `b9-evolucoes` | Registrar a evolução do atendimento | `pacientes` |
+| `b10-criar-enviar-orcamento` | Criar e enviar um orçamento | `orcamentos` |
+| `b11-mensagens-automaticas` | Conectar o WhatsApp e ligar as mensagens automáticas | `config-mensagens` |
+| `b12-receber-pagamentos` | Receber pagamentos | `financeiro` |
+| `b13-despesas-fluxo` | Despesas e fluxo de caixa | `financeiro` |
+| `b14-guias-lotes` | Guias e lotes de convênio | `convenios` |
+
+### Pré-requisitos (uma vez)
+
+- `npx playwright install chromium`
+- Python com o edge-tts: `python -m pip install --user edge-tts` (gera a narração). Outro Python: `VIDEOS_PYTHON=caminho/do/python`.
+- `PORTAL_SECRET` no `.env.local` (o vídeo do portal precisa; qualquer valor aleatório de 32+ caracteres em homologação).
+- Banco de **homologação**: os roteiros só mexem na Clínica Demonstração, mas criam dados fictícios nela (consultas marcadas, lembretes já enviados, avaliações).
+
+### Gerar
+
+```bash
+npm run demo                                   # cria a conta e os dados da Clínica Demonstração
+npx next build && npx next start -p 3000       # servidor de produção (NÃO use npm run dev)
+npm run videos                                 # em outro terminal: todos, nos formatos de cada série
+npm run videos -- --serie=B                    # só uma série (A ou B)
+npm run videos -- a4-portal --modo=em-pe       # só um vídeo, só um formato
+```
+
+- Os arquivos saem em `videos/<id>-<formato>.mp4` (pasta fora do git). Quadros de conferência a cada 6 s ficam em `videos/conferencia/`; se uma cena falhar, a foto da tela fica em `videos/<id>-<formato>-erro.png`.
+- Roteiros que alteram dados rodam o `npm run demo` sozinhos antes de cada gravação. Ao terminar, rode `npm run demo` de novo para deixar a demo limpa.
+- Nada é enviado para fora: nenhum WhatsApp, e-mail ou chamada ao Asaas. As respostas da IA e da voz são simuladas no navegador.
+- A narração fica em cache (`videos/.cache/voz`), então só frases novas precisam de internet.
+
+### Publicar a Série B na Ajuda
+
+1. Envie cada `videos/b*-deitado.mp4` ao YouTube como **Não listado**. O título e a descrição de cada um estão em `videos/publicar-b.md` (refeito a cada gravação da Série B). O crédito da música precisa ficar na descrição.
+2. Para cada vídeo publicado, acrescente uma linha em `VIDEOS`, em `src/content/ajuda/videos.ts`. O `youtubeId` são os 11 caracteres do link (`youtube.com/watch?v=<id>` ou `youtu.be/<id>`):
+
+   ```ts
+   { id: 'b3-marcar-consulta', capitulos: ['agenda'], titulo: 'Marcar uma consulta', duracao: '1:20', youtubeId: 'xxxxxxxxxxx' },
+   ```
+
+3. Rode `npx vitest run tests/ajuda` e abra `/ajuda` para conferir o vídeo tocando.
+
+Vídeo fora da lista não aparece, então dá para publicar aos poucos. Dentro do capítulo, a ordem é a da lista.
+
+**Mudou uma tela?** Grave de novo o vídeo dela. O YouTube não deixa trocar o arquivo de um vídeo já enviado: publique como vídeo novo, troque o `youtubeId` (e a `duracao`) e só depois apague o antigo.
+
+### Trocar textos, contato e música
+
+- Nome, slogan, contato do cartão final, voz e música: `scripts/videos/config.mjs`. O contato ainda está como "[ contato a definir ]".
+- Falas, legendas e passos de cada vídeo: `scripts/videos/roteiros/<id>.mjs`.
+- A música "Wholesome", de Kevin MacLeod (incompetech.com), é CC BY 4.0: o crédito precisa aparecer. Ele já está no cartão final; ao postar, repita na legenda do post: `Música: Wholesome — Kevin MacLeod (incompetech.com), CC BY 4.0`.
+
+### Voz
+
+A narração usa o Edge TTS da Microsoft por acesso **não oficial** (o mesmo dos leitores do navegador Edge). Ele é gratuito, mas não tem contrato e pode parar ou mudar sem aviso; o risco foi aceito pelo dono em 2026-12-11. Se a Microsoft mudar o serviço, normalmente basta atualizar o edge-tts: `python -m pip install --user -U edge-tts`.

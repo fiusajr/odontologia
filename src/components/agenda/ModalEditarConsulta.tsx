@@ -8,7 +8,7 @@ import { ClockPicker } from './ClockPicker'
 import { CampoDuracao } from './CampoDuracao'
 import { CampoEtiquetas } from './CampoEtiquetas'
 import { mensagemErroEtiquetas, type Etiqueta } from '@/lib/agenda/etiquetas'
-import { somarMinutos, minutosEntre, minutosAteMeiaNoite } from '@/lib/agenda/duracao'
+import { somarMinutos, minutosEntre, minutosAteMeiaNoite, fimAoMudarInicio, regraAoMudarFim, regraAoAbrirInicio, type RegraFim } from '@/lib/agenda/duracao'
 import type { Appointment, Professional } from '@/types'
 import { lerSituacao, opcoesSituacao, valorDaSituacao, type ValorSituacao } from '@/lib/agenda/situacao'
 
@@ -40,6 +40,11 @@ interface ModalEditarConsultaProps {
   onEtiquetaCriada: (e: Etiqueta) => void
 }
 
+// Ao abrir, a consulta mantém a duração que tinha.
+function regraInicial(apt: Appointment): RegraFim {
+  return { duracao: minutosEntre(localTime(apt.start_time), localTime(apt.end_time)), fimManual: null }
+}
+
 export function ModalEditarConsulta({
   open, appointment: apt, professionals, onClose, onSaved, etiquetas, onEtiquetaCriada,
 }: ModalEditarConsultaProps) {
@@ -56,8 +61,7 @@ export function ModalEditarConsulta({
   const [error, setError]         = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [activePicker, setActivePicker] = useState<'start' | 'end' | null>(null)
-  // Duração escolhida: mudar o início mantém essa duração (sem escolha, o fim não muda, como antes).
-  const [duracaoEscolhida, setDuracaoEscolhida] = useState<number | null>(null)
+  const [regraFim, setRegraFim]   = useState<RegraFim>(() => regraInicial(apt))
 
   useEffect(() => {
     if (!open) return
@@ -65,7 +69,7 @@ export function ModalEditarConsulta({
     setDate(localDate(apt.start_time))
     setStartTime(localTime(apt.start_time))
     setEndTime(localTime(apt.end_time))
-    setDuracaoEscolhida(null)
+    setRegraFim(regraInicial(apt))
     setProcedure(apt.procedure || '')
     setNotes(apt.notes || '')
     setTagIds(apt.tag_ids ?? [])
@@ -126,10 +130,10 @@ export function ModalEditarConsulta({
             onChange={(v) => {
               if (activePicker === 'start') {
                 setStartTime(v)
-                if (duracaoEscolhida) setEndTime(somarMinutos(v, duracaoEscolhida))
+                setEndTime(fimAoMudarInicio(v, regraFim))
               } else {
                 setEndTime(v)
-                setDuracaoEscolhida(null)
+                setRegraFim(regraAoMudarFim(regraFim, startTime, v))
               }
             }}
             onClose={() => setActivePicker(null)}
@@ -189,7 +193,10 @@ export function ModalEditarConsulta({
               <label className="block text-sm font-medium text-tinta mb-1">Início</label>
               <button
                 type="button"
-                onClick={() => setActivePicker('start')}
+                onClick={() => {
+                  setRegraFim(regraAoAbrirInicio(regraFim, startTime, endTime))
+                  setActivePicker('start')
+                }}
                 className="w-full h-10 px-3 rounded-lg border border-linha text-sm text-left bg-white text-tinta hover:border-petroleo focus:outline-none focus:ring-2 focus:ring-petroleo transition-colors"
               >
                 {startTime}
@@ -199,8 +206,8 @@ export function ModalEditarConsulta({
               minutos={minutosEntre(startTime, endTime)}
               maximo={minutosAteMeiaNoite(startTime)}
               onChange={(d) => {
-                setDuracaoEscolhida(d)
                 setEndTime(somarMinutos(startTime, d))
+                setRegraFim({ duracao: d, fimManual: null })
               }}
             />
             <div>
