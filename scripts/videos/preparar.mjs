@@ -199,6 +199,40 @@ export async function prepararCobranca(db, clinicId) {
   if (e2) throw new Error(`gravar lembretes: ${e2.message}`)
 }
 
+/**
+ * Tratamento de convênio planejado e ainda sem guia, para o vídeo de guias: do primeiro paciente (por nome) com
+ * carteirinha válida e sem tratamento de convênio, com um procedimento da tabela dele que exige autorização.
+ */
+export async function prepararGuia(db, clinicId) {
+  const ler = async (tabela, campos) => {
+    const { data, error } = await db.from(tabela).select(campos).eq('clinic_id', clinicId).order('name')
+    if (error) throw new Error(`ler ${tabela}: ${error.message}`)
+    return data
+  }
+  const hoje = hojeSaoPaulo()
+  const pacientes = await ler('patients', 'id, name, insurance_plan_id, insurance_card, insurance_card_valid_until')
+  const { data: tratamentos, error: e1 } = await db.from('treatments').select('patient_id, insurance_plan_id').eq('clinic_id', clinicId)
+  if (e1) throw new Error(`ler treatments: ${e1.message}`)
+  const ocupados = new Set(tratamentos.filter((t) => t.insurance_plan_id).map((t) => t.patient_id))
+  const paciente = pacientes.find((p) => p.insurance_plan_id && p.insurance_card && p.insurance_card_valid_until >= hoje && !ocupados.has(p.id))
+  if (!paciente) throw new Error('nenhum paciente com convênio e carteirinha válida na demo')
+
+  const operadora = (await ler('insurance_plans', 'id, name')).find((p) => p.id === paciente.insurance_plan_id)
+  const procedimento = (await ler('insurance_plan_procedures', 'id, insurance_plan_id, name, value, requires_authorization'))
+    .find((p) => p.insurance_plan_id === paciente.insurance_plan_id && p.requires_authorization)
+  if (!operadora || !procedimento) throw new Error('a operadora do paciente não tem procedimento que exija autorização — rode npm run demo')
+  const dentista = (await ler('professionals', 'id, name')).find((p) => p.name === 'Dra. Ana Beatriz Costa')
+  if (!dentista) throw new Error('dentista da demo não encontrada — rode npm run demo')
+
+  const { error: e2 } = await db.from('treatments').insert({
+    clinic_id: clinicId, patient_id: paciente.id, professional_id: dentista.id, procedure: procedimento.name,
+    value: procedimento.value, status: 'planned', date: hoje,
+    insurance_plan_id: operadora.id, insurance_procedure_id: procedimento.id,
+  })
+  if (e2) throw new Error(`criar o tratamento de convênio: ${e2.message}`)
+  return { pacienteId: paciente.id, paciente: paciente.name, operadora: operadora.name, procedimento: procedimento.name }
+}
+
 // Avaliações fictícias da clínica demo (pedidas pelo dono para o vídeo de indicadores).
 const NOTAS_DEMO = [
   { nota: 5, google: true, comentario: 'Atendimento excelente, a doutora explicou tudo com calma.' },

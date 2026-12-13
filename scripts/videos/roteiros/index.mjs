@@ -16,5 +16,8 @@ import b8 from './b8-odontograma-tratamentos.mjs'
 import b9 from './b9-evolucoes.mjs'
 import b10 from './b10-criar-enviar-orcamento.mjs'
 import b11 from './b11-mensagens-automaticas.mjs'
+import b12 from './b12-receber-pagamentos.mjs'
+import b13 from './b13-despesas-fluxo.mjs'
+import b14 from './b14-guias-lotes.mjs'
 
-export const ROTEIROS = [a5, a1, a2, a3, a4, a6, a7, a8, b3, b4, b5, b6, b7, b8, b9, b10, b11]
+export const ROTEIROS = [a5, a1, a2, a3, a4, a6, a7, a8, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14]
