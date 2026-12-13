@@ -20,3 +20,7 @@ export const CLINICA_INICIAL = {
 
 /** Tipos de mensagem que nascem ligados (seed_message_settings, no schema.sql). */
 export const MENSAGENS_LIGADAS = ['budget', 'budget_reminder', 'care']
+
+/** Tabela particular como nasce: os nomes ficam, os valores saem. Devolve a resposta do banco. */
+export const limparPrecos = (db, clinicId) =>
+  db.from('private_procedures').update({ value: null }).eq('clinic_id', clinicId)

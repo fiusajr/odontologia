@@ -7,6 +7,8 @@ import a5 from './a5-orcamento.mjs'
 import a6 from './a6-fluxo-atendimento.mjs'
 import a7 from './a7-cobranca.mjs'
 import a8 from './a8-indicadores.mjs'
+import b1 from './b1-primeiros-passos.mjs'
+import b2 from './b2-clinica-profissionais.mjs'
 import b3 from './b3-marcar-consulta.mjs'
 import b4 from './b4-confirmar-remarcar.mjs'
 import b5 from './b5-bloquear-agenda.mjs'
@@ -20,4 +22,4 @@ import b12 from './b12-receber-pagamentos.mjs'
 import b13 from './b13-despesas-fluxo.mjs'
 import b14 from './b14-guias-lotes.mjs'
 
-export const ROTEIROS = [a5, a1, a2, a3, a4, a6, a7, a8, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14]
+export const ROTEIROS = [a5, a1, a2, a3, a4, a6, a7, a8, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14]

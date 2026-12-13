@@ -233,6 +233,22 @@ export async function prepararGuia(db, clinicId) {
   return { pacienteId: paciente.id, paciente: paciente.name, operadora: operadora.name, procedimento: procedimento.name }
 }
 
+/** Faz o cartão "Primeiros passos" voltar à Agenda da clínica demo (o npm run demo esconde de novo). */
+export async function prepararPrimeirosPassos(db, clinicId) {
+  const { error } = await db.from('clinics').update({ onboarding_dismissed_at: null, onboarding_completed_at: null }).eq('id', clinicId)
+  if (error) throw new Error(`mostrar os primeiros passos: ${error.message}`)
+}
+
+/** Esvazia telefone e endereço da clínica demo e devolve os valores, para o vídeo preencher de novo. */
+export async function prepararClinicaIncompleta(db, clinicId) {
+  const { data, error: e1 } = await db.from('clinics').select('phone, address').eq('id', clinicId).single()
+  if (e1) throw new Error(`ler a clínica: ${e1.message}`)
+  if (!data.phone || !data.address) throw new Error('a clínica demo está sem telefone ou endereço — rode npm run demo')
+  const { error: e2 } = await db.from('clinics').update({ phone: null, address: null }).eq('id', clinicId)
+  if (e2) throw new Error(`esvaziar os dados da clínica: ${e2.message}`)
+  return { telefone: data.phone, endereco: data.address }
+}
+
 // Avaliações fictícias da clínica demo (pedidas pelo dono para o vídeo de indicadores).
 const NOTAS_DEMO = [
   { nota: 5, google: true, comentario: 'Atendimento excelente, a doutora explicou tudo com calma.' },

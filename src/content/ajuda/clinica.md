@@ -14,7 +14,7 @@ Todas as configurações da clínica ficam em um só lugar.
 ## Preencher os dados da clínica
 
 1. Em **Configurações**, clique em **Configurações da clínica**.
-2. Preencha **Nome da clínica** (obrigatório), **CNPJ**, **Telefone** e **Endereço**.
+2. Preencha **Nome da clínica** (obrigatório), **CPF ou CNPJ**, **Telefone** e **Endereço**.
 3. Em **Validade padrão dos orçamentos (dias)**, informe por quantos dias o orçamento vale depois de enviado ao paciente, de 1 a 180. Se não mudar nada, ficam 30 dias.
 4. Clique em **Salvar alterações**. Aparece "Salvo com sucesso".
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { exigirSemWhatsApp, prepararGuia } from '../../scripts/videos/preparar.mjs'
+import { exigirSemWhatsApp, prepararClinicaIncompleta, prepararGuia, prepararPrimeirosPassos } from '../../scripts/videos/preparar.mjs'
 
 /** Banco falso: responde à consulta de whatsapp_connections da clínica pedida. */
 function banco(resposta: { data: unknown; error: { message: string } | null }) {
@@ -95,6 +95,55 @@ describe('prepararGuia', () => {
   test('para, sem gravar, quando ninguém tem convênio e carteirinha válida', async () => {
     const { db, acessos } = bancoEmMemoria(base([paciente('vencida', { insurance_card_valid_until: '2020-01-01' })]))
     await expect(prepararGuia(db, 'c1')).rejects.toThrow('nenhum paciente com convênio e carteirinha válida na demo')
+    expect(acessos.filter((a) => a.gravou)).toEqual([])
+  })
+})
+
+/** Banco falso da tabela clinics: anota cada leitura e gravação com o filtro usado. */
+function bancoDaClinica(clinica: Linha, erro: { message: string } | null = null) {
+  const acessos: { tabela: string; eq?: [string, unknown]; gravou?: Linha }[] = []
+  const from = (tabela: string) => {
+    const acesso: (typeof acessos)[number] = { tabela }
+    acessos.push(acesso)
+    const resposta = () => ({ data: acesso.gravou ? null : clinica, error: erro })
+    const consulta = {
+      select: () => consulta,
+      update: (campos: Linha) => { acesso.gravou = campos; return consulta },
+      eq: (coluna: string, valor: unknown) => { acesso.eq = [coluna, valor]; return consulta },
+      single: async () => resposta(),
+      then: (ok: (r: ReturnType<typeof resposta>) => unknown) => Promise.resolve(resposta()).then(ok),
+    }
+    return consulta
+  }
+  return { db: { from }, acessos }
+}
+
+describe('prepararPrimeirosPassos', () => {
+  test('faz o cartão voltar, só na clínica demo', async () => {
+    const { db, acessos } = bancoDaClinica({})
+    await prepararPrimeirosPassos(db, 'c1')
+    expect(acessos).toEqual([
+      { tabela: 'clinics', eq: ['id', 'c1'], gravou: { onboarding_dismissed_at: null, onboarding_completed_at: null } },
+    ])
+  })
+  test('para quando não consegue gravar', async () => {
+    const { db } = bancoDaClinica({}, { message: 'sem rede' })
+    await expect(prepararPrimeirosPassos(db, 'c1')).rejects.toThrow('sem rede')
+  })
+})
+
+describe('prepararClinicaIncompleta', () => {
+  test('devolve o telefone e o endereço e os esvazia, só na clínica demo', async () => {
+    const { db, acessos } = bancoDaClinica({ phone: '(11) 3456-7890', address: 'Av. Paulista, 1000' })
+    await expect(prepararClinicaIncompleta(db, 'c1')).resolves.toEqual({ telefone: '(11) 3456-7890', endereco: 'Av. Paulista, 1000' })
+    expect(acessos).toEqual([
+      { tabela: 'clinics', eq: ['id', 'c1'] },
+      { tabela: 'clinics', eq: ['id', 'c1'], gravou: { phone: null, address: null } },
+    ])
+  })
+  test('para, sem esvaziar, quando os dados já estão vazios', async () => {
+    const { db, acessos } = bancoDaClinica({ phone: null, address: null })
+    await expect(prepararClinicaIncompleta(db, 'c1')).rejects.toThrow('a clínica demo está sem telefone ou endereço')
     expect(acessos.filter((a) => a.gravou)).toEqual([])
   })
 })

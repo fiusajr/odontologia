@@ -8,7 +8,7 @@ import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { montarDados, snapshotAprovacao, novoToken } from './dados.mjs'
 import { atualizarEnv } from './env.mjs'
-import { LIMPEZA, CLINICA_INICIAL, MENSAGENS_LIGADAS } from './restauracao.mjs'
+import { LIMPEZA, CLINICA_INICIAL, MENSAGENS_LIGADAS, limparPrecos } from './restauracao.mjs'
 
 const EMAIL = 'demo@manual.local'
 const CLINICA = 'Clínica Demonstração'
@@ -92,6 +92,7 @@ async function main() {
 
   console.log('Gravando os dados…')
   await ok(db.from('clinics').update({ ...demo.clinica, ...CLINICA_INICIAL }).eq('id', clinicId), 'atualizar a clínica')
+  await ok(limparPrecos(db, clinicId), 'limpar os valores da tabela particular')
   await ok(db.from('message_settings').update({ enabled: false }).eq('clinic_id', clinicId), 'desligar as mensagens')
   await ok(db.from('message_settings').update({ enabled: true }).eq('clinic_id', clinicId).in('type', MENSAGENS_LIGADAS), 'ligar as mensagens padrão')
   await ok(db.from('professionals').update(demo.dono).eq('id', dono.id), 'atualizar o profissional dono')
