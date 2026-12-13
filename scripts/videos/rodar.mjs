@@ -1,4 +1,4 @@
-// npm run videos [id...] [--modo=deitado|em-pe]
+// npm run videos [id...] [--modo=deitado|em-pe] [--serie=A|B]
 // Grava os vídeos de demonstração com a Clínica Demonstração. Pré-requisitos e passo a passo: README,
 // seção "Vídeos de demonstração". Precisa do servidor de produção local (npx next build && npx next start).
 
@@ -8,9 +8,11 @@ import { execSync } from 'node:child_process'
 import { parseEnv } from 'node:util'
 import { lerAmbiente } from '../manual/util.mjs'
 import { ROTEIROS } from './roteiros/index.mjs'
-import { planoExecucao, resumirExecucao, variaveisFaltando } from './execucao.mjs'
+import { lerArgumentos, planoExecucao, resumirExecucao, variaveisFaltando } from './execucao.mjs'
 import { clienteDemo } from './preparar.mjs'
 import { gravar, extrairConferencia } from './motor.mjs'
+import { textoPublicacao } from './publicar.mjs'
+import CONFIG from './config.mjs'
 
 const RAIZ = path.resolve(import.meta.dirname, '../..')
 const DIR_SAIDA = path.join(RAIZ, 'videos')
@@ -26,14 +28,11 @@ function recarregarEnv() {
   Object.assign(process.env, parseEnv(fs.readFileSync(ARQ_ENV, 'utf8')))
 }
 
-const args = process.argv.slice(2)
-const modoArg = args.find((a) => a.startsWith('--modo='))?.slice(7)
-if (modoArg && !['deitado', 'em-pe'].includes(modoArg)) falhar('--modo deve ser deitado ou em-pe')
-const modos = modoArg ? [modoArg] : ['deitado', 'em-pe']
-const ids = args.filter((a) => !a.startsWith('--'))
-
 let plano
-try { plano = planoExecucao(ROTEIROS, ids, modos) } catch (e) { falhar(e.message) }
+try {
+  const { ids, modo, serie } = lerArgumentos(process.argv.slice(2))
+  plano = planoExecucao(ROTEIROS, ids, modo ? [modo] : null, { serie })
+} catch (e) { falhar(e.message) }
 
 const faltando = variaveisFaltando(ROTEIROS, plano, process.env)
 if (faltando.length) falhar(`Adicione ${faltando.join(', ')} ao .env.local e reinicie o servidor (npx next start).`)
@@ -66,6 +65,10 @@ for (const p of plano) {
     console.log(`  ✖ ${e.message}`)
     resultados.push({ ...p, erro: e.message.replace(`${p.id} (${p.modo}), `, '') })
   }
+}
+
+if (resultados.some((x) => x.arquivo && ROTEIROS.find((r) => r.id === x.id).serie === 'B')) {
+  fs.writeFileSync(path.join(DIR_SAIDA, 'publicar-b.md'), textoPublicacao(ROTEIROS, CONFIG))
 }
 
 const { texto, falhou } = resumirExecucao(resultados)

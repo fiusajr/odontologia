@@ -106,3 +106,38 @@ export async function mensagemConversa(page, { de, texto, digitando = 0 }) {
   }, [de, texto])
   await page.waitForTimeout(400)
 }
+
+/** Resposta de /api/agenda/bloqueios/[id]/avisar com todos os pacientes avisados. */
+export const respostaAviso = ({ consultaIds }) => ({ resultados: consultaIds.map((id) => ({ id, ok: true })) })
+
+/**
+ * O servidor cria o link do orçamento de verdade, mas sem WhatsApp responde "sent: false".
+ * Só esse caso vira "enviado"; qualquer outro aviso ou erro aparece no vídeo como é.
+ */
+export function respostaEnvioOrcamento(resposta) {
+  if (resposta?.sent !== false || !resposta.warning?.startsWith('WhatsApp desconectado')) return resposta
+  const enviado = { ...resposta, sent: true }
+  delete enviado.warning
+  return enviado
+}
+
+/**
+ * WhatsApp da clínica "conectado", sem enviar nada: a conexão e os envios são respondidos no navegador.
+ * O roteiro também chama exigirSemWhatsApp no preparo, porque o envio do orçamento passa pelo servidor.
+ * Com `conectado: false`, começa desconectado até o roteiro chamar `conectar()`.
+ */
+export async function simularWhatsApp(ctx, { conectado = true } = {}) {
+  let ligado = conectado
+  await ctx.route('**/api/whatsapp/status', (r) =>
+    json(r, { status: ligado ? 'connected' : 'disconnected', phone: null, everConnected: ligado }))
+  await ctx.route('**/api/whatsapp/connect', (r) => json(r, { status: ligado ? 'connected' : 'connecting', qrCode: null }))
+  await ctx.route('**/api/whatsapp/disconnect', (r) => json(r, { status: 'disconnected' }))
+  await ctx.route('**/api/messages/send', (r) => json(r, { ok: true }))
+  await ctx.route('**/api/messages/*/retry', (r) => json(r, { ok: true }))
+  await ctx.route('**/api/agenda/bloqueios/*/avisar', (r) => json(r, respostaAviso(r.request().postDataJSON())))
+  await ctx.route('**/api/orcamentos/*/enviar', async (r) => {
+    const resposta = await r.fetch()
+    return json(r, respostaEnvioOrcamento(await resposta.json()), resposta.status())
+  })
+  return { conectar() { ligado = true } }
+}

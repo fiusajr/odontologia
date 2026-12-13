@@ -33,9 +33,10 @@ Clique em **Salvar configurações**.
    - **Retorno semestral**: lembra o paciente de voltar meses depois da última consulta;
    - **Aniversariantes**: felicitação no dia do aniversário;
    - **Inadimplentes** e **Lembrete de vencimento**: cobranças em atraso e a vencer;
-   - **Envio de orçamento** e **Lembrete de orçamento**: link do orçamento para o paciente aprovar.
+   - **Lembrete de orçamento**: avisa que o orçamento ainda está disponível. **Envio de orçamento** não tem chave: é só o texto da mensagem que sai quando a clínica clica em **Enviar**;
+   - **Cuidados após o procedimento**: mensagem com o link do portal quando a clínica envia os cuidados.
 3. Ajuste quando a mensagem sai (ex.: **Horas antes**, **Dias antes do vencimento**) e o **Texto da mensagem**. Palavras entre chaves, como {paciente} e {hora}, são trocadas pelos dados de cada paciente; a **Prévia** mostra como fica.
-4. Clique em **Salvar**.
+4. Clique em **Salvar**. A chave liga e desliga na hora; o botão grava as mudanças no texto e nas horas.
 
 ![Mensagens automáticas](/ajuda/img/config-mensagens-automaticas.png)
 

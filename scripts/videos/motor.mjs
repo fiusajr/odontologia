@@ -24,6 +24,14 @@ export function criarFalaExtra({ falar, agora, T0, pausa, semEspera, falasExtras
   }
 }
 
+/** "Agenda › Nova consulta": onde a pessoa está no sistema (alto da tela, Série B). */
+export const textoCaminho = (partes) => partes.join(' › ')
+
+/** Posição do contorno de destaque em volta de um elemento (coordenadas do palco). */
+export function caixaRealce(b, folga = 6) {
+  return { left: b.x - folga, top: b.y - folga, width: b.width + 2 * folga, height: b.height + 2 * folga }
+}
+
 export const DIMENSOES = { deitado: [1920, 1080], 'em-pe': [1080, 1920] }
 const ESPERA = 60_000
 const CONTEXTO = { locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', colorScheme: 'light' }
@@ -52,8 +60,25 @@ async function entrar(browser, { url, email, senha }) {
 }
 
 /** Ajudantes que cada cena recebe como `c`. */
-function ajudantes(page, falasExtras, dirVoz, T0, modo) {
+function ajudantes(page, falasExtras, dirVoz, T0, modo, serie) {
   const pausa = (ms) => page.waitForTimeout(ms)
+  const apagarRealce = () => page.evaluate(() => document.querySelectorAll('.realce').forEach((e) => e.remove()))
+  /** Destaca o campo, aponta e troca o valor. O contorno acompanha: a janela pode mudar de tamanho com a troca. */
+  async function trocarValor(loc, trocar) {
+    await c.destacar(loc)
+    await c.apontar(loc)
+    await pausa(400)
+    await trocar()
+    for (let n = 0; n < 13; n++) {
+      const b = await loc.boundingBox()
+      if (b) await page.evaluate((k) => {
+        const el = document.querySelector('.realce')
+        if (el) for (const p of ['left', 'top', 'width', 'height']) el.style[p] = `${k[p]}px`
+      }, caixaRealce(b))
+      await pausa(100)
+    }
+    await apagarRealce()
+  }
   const c = {
     page,
     modo,
@@ -91,10 +116,47 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo) {
       }, [x, y])
       await loc.click()
     },
-    async digitar(loc, texto, { atraso = 50, toque = false } = {}) {
+    /** Escreve onde a pessoa está: c.caminho(['Agenda', 'Nova consulta']). Só na Série B. */
+    caminho: (partes) => page.evaluate((t) => { document.getElementById('caminho').textContent = t }, textoCaminho(partes)),
+    apagarRealce,
+    /** Contorna o elemento; devolve a função que apaga. O zoom e o fim da cena também apagam. */
+    async destacar(loc) {
+      await loc.scrollIntoViewIfNeeded()
+      const b = await loc.boundingBox()
+      if (!b) throw new Error('destacar: elemento sem posição na tela')
+      await apagarRealce()
+      await page.evaluate((k) => {
+        const el = document.createElement('div')
+        el.className = 'realce'
+        for (const p of ['left', 'top', 'width', 'height']) el.style[p] = `${k[p]}px`
+        document.body.appendChild(el)
+      }, caixaRealce(b))
+      return apagarRealce
+    },
+    async clicarDestacado(loc) {
+      const apagar = await c.destacar(loc)
+      await pausa(700)
+      await c.clicar(loc)
+      await apagar()
+    },
+    async digitar(loc, texto, { atraso = serie === 'B' ? 80 : 50, toque = false } = {}) {
       await c.clicar(loc, { toque })
       await loc.pressSequentially(texto, { delay: atraso })
     },
+    /** Clica num ponto do palco (ex.: horário vazio da agenda, que não é um elemento só). */
+    async clicarEm({ x, y }) {
+      await page.evaluate(([x, y]) => {
+        const k = document.getElementById('cursor')
+        k.classList.remove('toque'); k.style.opacity = 1; k.style.transform = `translate(${x}px,${y}px)`
+      }, [x, y])
+      await page.mouse.move(x, y, { steps: 12 })
+      await pausa(1000)
+      await page.mouse.click(x, y)
+    },
+    /** Escolhe numa lista (select). A lista aberta é do sistema operacional e não sai no vídeo: destaca e troca. */
+    escolher: (loc, opcao) => trocarValor(loc, () => loc.selectOption(opcao)),
+    /** Preenche um campo de data ('AAAA-MM-DD'). O calendário do navegador também não sai no vídeo. */
+    preencherData: (loc, ymd) => trocarValor(loc, () => loc.fill(ymd)),
     esconderCursor: () => page.evaluate(() => { document.getElementById('cursor').style.opacity = 0 }),
     recarregar: (qual) => page.evaluate((q) => { const f = document.getElementById(q === 'pc' ? 'fpc' : 'fcel'); f.src = f.src }, qual),
     /**
@@ -102,6 +164,7 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo) {
      * `loc` null volta ao enquadramento normal.
      */
     async zoom(qual, loc, S = 1.8) {
+      await apagarRealce()
       const estado = await page.evaluate((id) => {
         const d = document.getElementById(id).dataset
         return { x: +d.x, y: +d.y, s: +d.s, tx: +(d.tx ?? 0), ty: +(d.ty ?? 0), S: +(d.cs ?? d.s) }
@@ -167,6 +230,7 @@ function ajudantes(page, falasExtras, dirVoz, T0, modo) {
  */
 export async function gravar(roteiro, modo, opts) {
   const [W, H] = DIMENSOES[modo]
+  const serie = roteiro.serie ?? 'A'
   const dirVoz = path.join(opts.dirCache, 'voz')
   const tmp = path.join(opts.dirSaida, `.tmp-${roteiro.id}-${modo}`)
   fs.rmSync(tmp, { recursive: true, force: true })
@@ -183,7 +247,8 @@ export async function gravar(roteiro, modo, opts) {
     const trilha = await garantirTrilha(path.join(opts.dirCache, 'musica'))
 
     cenaAtual = 'abertura do navegador'
-    browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+    // --lang: os campos de data nativos seguem o idioma do navegador, não o `locale` da página.
+    browser = await chromium.launch({ args: ['--lang=pt-BR', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
     const sessao = await entrar(browser, opts)
     const ctx = await browser.newContext({ ...CONTEXTO, viewport: { width: W, height: H }, storageState: sessao })
     ctx.setDefaultTimeout(ESPERA)
@@ -193,7 +258,7 @@ export async function gravar(roteiro, modo, opts) {
     paginaAberta = page
     const html = htmlPalco({
       modo, titulo: roteiro.titulo, subtitulo: roteiro.subtitulo, demonstrativa: roteiro.demonstrativa,
-      aparelhos: roteiro.aparelhos(dados), config: CONFIG, ...(roteiro.palco ?? {}),
+      aparelhos: roteiro.aparelhos(dados), config: CONFIG, serie, ...(roteiro.palco ?? {}),
     })
     await page.route(`${opts.url}/__palco`, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }))
     await page.goto(`${opts.url}/__palco`, { timeout: ESPERA })
@@ -201,7 +266,7 @@ export async function gravar(roteiro, modo, opts) {
 
     let T0v = 0
     const falasExtras = []
-    const c = ajudantes(page, falasExtras, dirVoz, () => T0v, modo)
+    const c = ajudantes(page, falasExtras, dirVoz, () => T0v, modo, serie)
     if (roteiro.pronto) await roteiro.pronto(c, dados)
     await page.evaluate(() => document.fonts.ready)
     await c.pausa(1500)
@@ -234,6 +299,7 @@ export async function gravar(roteiro, modo, opts) {
       c.inicioCena = ini
       if (n > 0 && n < ultima && cena.legenda) await c.legenda(cena.legenda)
       await cena.acao(c, dados)
+      await c.apagarRealce()
       // O tempo cortado não conta: a cena precisa durar a narração no vídeo montado.
       const resta = ini + falas[n].segundos + 0.5 + c.cortadoDesde(ini) - agora()
       if (resta > 0) await c.pausa(resta * 1000)
@@ -261,7 +327,7 @@ export async function gravar(roteiro, modo, opts) {
     const inicioQuadros = corte.quadros[0].t - T0
     const duracao = Math.round((corte.fim - corte.quadros[0].t) * 100) / 100
     const filtro = filtroMontagem({
-      largura: W, altura: H, falas: atrasosFalas(todas, inicioQuadros), duracao, volumeMusica: CONFIG.trilha.volume,
+      largura: W, altura: H, falas: atrasosFalas(todas, inicioQuadros), duracao, volumeMusica: CONFIG.series[serie].volume,
     })
     const parcial = path.join(tmp, 'saida.mp4')
     execFileSync(FFMPEG, [

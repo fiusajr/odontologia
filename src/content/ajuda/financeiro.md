@@ -39,7 +39,7 @@ Um orçamento aprovado também gera cobrança pelo botão **Gerar cobrança** (v
 
 ## A receber
 
-A aba **A receber** reúne as cobranças em aberto, agrupadas em **Em atraso**, **Vence nos próximos 7 dias** e **Depois**, com o **Total a receber**. Cada cobrança mostra o último lembrete enviado ao paciente. Use **Buscar paciente** e o filtro de **Tipo** (Boleto/carnê, Pix/link, Cartão parcelado, Lançamento manual) para achar uma cobrança.
+A aba **A receber** reúne as cobranças em aberto, agrupadas em **Em atraso**, **Próximos 7 dias** e **Depois**, com o **Total a receber**. Cada cobrança mostra o último lembrete enviado ao paciente. Use **Buscar paciente** e o filtro de **Tipo** (Boleto/carnê, Pix/link, Cartão parcelado, Lançamento manual) para achar uma cobrança.
 
 ![Cobranças a receber](/ajuda/img/financeiro-receber.png)
 

@@ -212,7 +212,7 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
 
   return (
     <div>
-      <div className="bg-white rounded-xl border border-linha overflow-hidden">
+      <div className="bg-white rounded-xl border border-linha">
         <div className="px-5 py-4 border-b border-linha flex items-center justify-between">
           <h3 className="text-sm font-semibold text-tinta">Tratamentos</h3>
           {podeEscrever && (
@@ -241,7 +241,7 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
               const teeth = t.treatment_teeth || []
               return (
                 <div key={t.id}>
-                  <div className="relative flex items-center hover:bg-porcelana-2 transition-colors">
+                  <div className="relative flex items-center hover:bg-porcelana-2 transition-colors [div:last-child>&]:rounded-b-xl">
                   {/* a linha inteira abre os detalhes; a etiqueta da situação fica por cima, com a própria lista */}
                   <button
                     type="button"
@@ -356,7 +356,7 @@ export function TabTratamentos({ patientId, clinicId, onTreatmentSaved }: TabTra
                   )}
 
                   {expanded && (
-                    <div className="px-5 pb-4 bg-porcelana-2 border-t border-porcelana space-y-3 pt-3">
+                    <div className="px-5 pb-4 bg-porcelana-2 border-t border-porcelana space-y-3 pt-3 [div:last-child>&]:rounded-b-xl">
                       {t.insurance_plan && (
                         <InfoLine label="Convênio" value={(t.insurance_plan as InsurancePlan).name} />
                       )}

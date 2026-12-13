@@ -3,6 +3,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+import { horariosLivres, proximoDiaDeAtendimento } from './agenda.mjs'
 
 export const CLINICA_DEMO = 'Clínica Demonstração'
 
@@ -14,6 +15,13 @@ export async function clienteDemo(env) {
   if (error) throw new Error(`ler a clínica demo: ${error.message}`)
   if (data.length !== 1) throw new Error(`esperava 1 "${CLINICA_DEMO}", achei ${data.length} — rode npm run demo`)
   return { db, clinicId: data[0].id }
+}
+
+/** Para a gravação se a clínica demo tiver WhatsApp cadastrado (em qualquer situação): aí uma mensagem poderia sair. */
+export async function exigirSemWhatsApp(db, clinicId) {
+  const { data, error } = await db.from('whatsapp_connections').select('status').eq('clinic_id', clinicId)
+  if (error) throw new Error(`conferir a conexão do WhatsApp: ${error.message}`)
+  if (data.length) throw new Error('a clínica demo tem um WhatsApp cadastrado; remova a conexão antes de gravar')
 }
 
 /** Nome e CPF do paciente do orçamento enviado pelo npm run demo (link MANUAL_ORCAMENTO_TOKEN). */
@@ -56,6 +64,38 @@ export async function consultasDoDia(db, clinicId, professionalId, dia) {
     .gte('start_time', `${dia}T00:00:00-03:00`).lt('start_time', `${dia}T23:59:59-03:00`)
   if (error) throw new Error(`ler consultas: ${error.message}`)
   return data.map((a) => ({ start: a.start_time, end: a.end_time }))
+}
+
+/**
+ * Próximo dia com `duracao` min livres para a clínica toda (nenhum dentista ocupado, para a célula da agenda
+ * aparecer vazia) e as iniciais dos horários. Devolve { dia, hora: 'HH:MM', pacientesDoDia: ids }.
+ */
+export async function horarioLivreDaClinica(db, clinicId, { duracao = 60 } = {}) {
+  let dia = hojeSaoPaulo()
+  for (let n = 0; n < 10; n++) {
+    dia = proximoDiaDeAtendimento(dia, { 1: [['08:00', '18:00']], 2: [['08:00', '18:00']], 3: [['08:00', '18:00']], 4: [['08:00', '18:00']], 5: [['08:00', '18:00']] })
+    const { data, error } = await db.from('appointments').select('patient_id, start_time, end_time').eq('clinic_id', clinicId)
+      .gte('start_time', `${dia}T00:00:00-03:00`).lte('start_time', `${dia}T23:59:59-03:00`)
+    if (error) throw new Error(`ler consultas: ${error.message}`)
+    const [livre] = horariosLivres({
+      dia, faixas: [['14:00', '18:00'], ['08:00', '12:00']], duracao, quantos: 1,
+      ocupados: data.map((a) => ({ start: a.start_time, end: a.end_time })),
+    })
+    if (livre) return { dia, hora: livre.start.slice(11, 16), pacientesDoDia: data.map((a) => a.patient_id) }
+  }
+  throw new Error('nenhum horário livre nos próximos dias da demo')
+}
+
+/** Consultas de toda a clínica a partir de `de` (AAAA-MM-DD), em ordem: { paciente, telefone, dentista, status, start, end }. */
+export async function consultasDaClinica(db, clinicId, de, ate = '2999-12-31') {
+  const { data, error } = await db.from('appointments')
+    .select('start_time, end_time, status, procedure, patients(name, phone), professionals(name)').eq('clinic_id', clinicId)
+    .gte('start_time', `${de}T00:00:00-03:00`).lte('start_time', `${ate}T23:59:59-03:00`).order('start_time')
+  if (error) throw new Error(`ler consultas: ${error.message}`)
+  return data.map((a) => ({
+    paciente: a.patients?.name, telefone: a.patients?.phone, dentista: a.professionals?.name,
+    status: a.status, procedimento: a.procedure, start: a.start_time, end: a.end_time,
+  }))
 }
 
 /** Marca a consulta como o agente faz (mesma função do banco, origem 'whatsapp'). */
@@ -157,6 +197,56 @@ export async function prepararCobranca(db, clinicId) {
   }))
   const { error: e2 } = await db.from('messages').upsert(lembretes, { onConflict: 'clinic_id,dedupe_key', ignoreDuplicates: true })
   if (e2) throw new Error(`gravar lembretes: ${e2.message}`)
+}
+
+/**
+ * Tratamento de convênio planejado e ainda sem guia, para o vídeo de guias: do primeiro paciente (por nome) com
+ * carteirinha válida e sem tratamento de convênio, com um procedimento da tabela dele que exige autorização.
+ */
+export async function prepararGuia(db, clinicId) {
+  const ler = async (tabela, campos) => {
+    const { data, error } = await db.from(tabela).select(campos).eq('clinic_id', clinicId).order('name')
+    if (error) throw new Error(`ler ${tabela}: ${error.message}`)
+    return data
+  }
+  const hoje = hojeSaoPaulo()
+  const pacientes = await ler('patients', 'id, name, insurance_plan_id, insurance_card, insurance_card_valid_until')
+  const { data: tratamentos, error: e1 } = await db.from('treatments').select('patient_id, insurance_plan_id').eq('clinic_id', clinicId)
+  if (e1) throw new Error(`ler treatments: ${e1.message}`)
+  const ocupados = new Set(tratamentos.filter((t) => t.insurance_plan_id).map((t) => t.patient_id))
+  const paciente = pacientes.find((p) => p.insurance_plan_id && p.insurance_card && p.insurance_card_valid_until >= hoje && !ocupados.has(p.id))
+  if (!paciente) throw new Error('nenhum paciente com convênio e carteirinha válida na demo')
+
+  const operadora = (await ler('insurance_plans', 'id, name')).find((p) => p.id === paciente.insurance_plan_id)
+  const procedimento = (await ler('insurance_plan_procedures', 'id, insurance_plan_id, name, value, requires_authorization'))
+    .find((p) => p.insurance_plan_id === paciente.insurance_plan_id && p.requires_authorization)
+  if (!operadora || !procedimento) throw new Error('a operadora do paciente não tem procedimento que exija autorização — rode npm run demo')
+  const dentista = (await ler('professionals', 'id, name')).find((p) => p.name === 'Dra. Ana Beatriz Costa')
+  if (!dentista) throw new Error('dentista da demo não encontrada — rode npm run demo')
+
+  const { error: e2 } = await db.from('treatments').insert({
+    clinic_id: clinicId, patient_id: paciente.id, professional_id: dentista.id, procedure: procedimento.name,
+    value: procedimento.value, status: 'planned', date: hoje,
+    insurance_plan_id: operadora.id, insurance_procedure_id: procedimento.id,
+  })
+  if (e2) throw new Error(`criar o tratamento de convênio: ${e2.message}`)
+  return { pacienteId: paciente.id, paciente: paciente.name, operadora: operadora.name, procedimento: procedimento.name }
+}
+
+/** Faz o cartão "Primeiros passos" voltar à Agenda da clínica demo (o npm run demo esconde de novo). */
+export async function prepararPrimeirosPassos(db, clinicId) {
+  const { error } = await db.from('clinics').update({ onboarding_dismissed_at: null, onboarding_completed_at: null }).eq('id', clinicId)
+  if (error) throw new Error(`mostrar os primeiros passos: ${error.message}`)
+}
+
+/** Esvazia telefone e endereço da clínica demo e devolve os valores, para o vídeo preencher de novo. */
+export async function prepararClinicaIncompleta(db, clinicId) {
+  const { data, error: e1 } = await db.from('clinics').select('phone, address').eq('id', clinicId).single()
+  if (e1) throw new Error(`ler a clínica: ${e1.message}`)
+  if (!data.phone || !data.address) throw new Error('a clínica demo está sem telefone ou endereço — rode npm run demo')
+  const { error: e2 } = await db.from('clinics').update({ phone: null, address: null }).eq('id', clinicId)
+  if (e2) throw new Error(`esvaziar os dados da clínica: ${e2.message}`)
+  return { telefone: data.phone, endereco: data.address }
 }
 
 // Avaliações fictícias da clínica demo (pedidas pelo dono para o vídeo de indicadores).

@@ -59,15 +59,17 @@ O paciente vê esse mesmo desenho no portal, na aba **Meu sorriso**: cada dente 
 3. Responda as perguntas e use **Observações gerais** para o que não couber nelas.
 4. Clique em **Salvar anamnese**.
 
+Para ler uma ficha salva, clique nela na lista. Nas perguntas de sim ou não, as respostas **Sim** aparecem destacadas, para chamar a atenção para alergias e doenças.
+
 Com a [inteligência artificial](#ia) ativa, use **Preencher por voz**: dite ou escreva as respostas do paciente do seu jeito e clique em **Preencher com IA**. O sistema distribui as respostas nas perguntas do modelo; confira antes de salvar.
 
 ![Anamnese preenchida](/ajuda/img/pacientes-anamnese.png)
 
 ## Tratamentos e odontograma
 
-1. Abra a aba **Tratamentos** e clique em **Novo Tratamento**.
+1. Abra a aba **Tratamentos** e clique em **+ Tratamento**.
 2. Preencha o **Procedimento** (ex.: Canal), o **Profissional**, a **Data**, o **Valor (R$)** e o **Status**: **Planejado**, **Em andamento**, **Concluído** ou **Cancelado**.
-3. Em **Dentes e faces**, clique nos dentes e escolha as faces (Mesial, Distal, Oclusal / Incisal, Vestibular, Lingual / Palatino ou Toda a superfície).
+3. Em **Dentes envolvidos**, clique nos dentes e escolha as faces (Mesial, Distal, Oclusal / Incisal, Vestibular, Lingual / Palatino ou Toda a superfície).
 4. Se o convênio é **Particular**, o campo **Procedimento** busca na [tabela particular](#tabela-particular): ao escolher, o nome e o valor entram sozinhos. Também dá para digitar um procedimento fora da tabela. Se o item está sem valor na tabela, aparece "valor não definido na tabela" e é preciso digitar o valor para salvar (0 é aceito).
 5. Se o paciente tem convênio, escolha **Convênio** e busque o procedimento na tabela da operadora. O valor vem da tabela, e o procedimento entra numa guia (veja [Convênios: guias e lotes](#convenios)).
 6. Ao concluir, preencha **Executado em**: essa data é usada na comissão do dentista.
@@ -75,13 +77,15 @@ Com a [inteligência artificial](#ia) ativa, use **Preencher por voz**: dite ou 
 
 Quando um tratamento é concluído, ele mostra **Material pendente**: clique em **Dar baixa** para tirar do [Estoque](#estoque) o material usado (ou indicar que não usou material). Tratamentos de convênio aparecem também em **Guias**, logo abaixo.
 
+Para mudar a situação depois, clique na etiqueta dela, ao lado do nome do tratamento, e escolha outra. Ao escolher **Concluído**, o sistema pede a data.
+
 Os tratamentos aparecem no odontograma da **Visão Geral**.
 
 ![Tratamentos do paciente](/ajuda/img/pacientes-tratamentos.png)
 
 ## Evoluções
 
-A evolução é o registro do que foi feito em cada atendimento. Ela é criada pela [Agenda](#agenda): clique na consulta e em **Adicionar evolução**.
+A evolução é o registro do que foi feito em cada atendimento. O caminho mais comum é pela [Agenda](#agenda): clique na consulta e em **Adicionar evolução**. Também dá para registrar pela ficha, na aba **Evoluções**, em **Nova evolução**.
 
 - Escreva a evolução ou fale. Com a [IA disponível](#ia), use **Gravar**: o áudio é transcrito pela IA, que reconhece termos de odontologia (faces, dentes, procedimentos, produtos). Sem IA, aparece **Ditar**: o navegador escreve enquanto você fala, mas costuma errar termos técnicos. Clique em **Parar** para terminar.
 - **Organizar com IA** deixa o texto no formato de prontuário e pode sugerir próximos passos, como marcar retorno.
