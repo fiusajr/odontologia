@@ -5,7 +5,7 @@ O orçamento é criado na ficha do paciente e enviado por WhatsApp como um link.
 ## Antes de começar
 
 - Defina a validade padrão em [Dados da clínica](#clinica).
-- Para enviar pelo WhatsApp, conecte o WhatsApp e ligue **Envio de orçamento** em [Mensagens automáticas](#config-mensagens). Sem isso, o link pode ser copiado e enviado à mão.
+- Para enviar pelo WhatsApp, conecte o WhatsApp em [Mensagens automáticas](#config-mensagens). Lá também dá para mudar o texto de **Envio de orçamento**. Sem o WhatsApp conectado, o link pode ser copiado e enviado à mão.
 
 ## Criar um orçamento
 
@@ -13,6 +13,7 @@ O orçamento é criado na ficha do paciente e enviado por WhatsApp como um link.
 2. Para cada procedimento, preencha o nome, o **Dente** (se houver), a **Qtd** e o **Valor un. (R$)**. Comece a digitar o nome (não precisa acertar os acentos: "extracao" acha "Extração") e escolha na [tabela particular](#tabela-particular): o valor vem junto (no orçamento a busca aparece sempre, qualquer que seja o convênio do paciente). Se o item da tabela está sem valor, aparece "valor não definido na tabela" e é preciso digitar o valor para salvar (no orçamento o valor precisa ser maior que zero); a mensagem de erro diz qual item está sem valor. Linhas em branco são ignoradas.
 3. Escreva **Observações** se quiser (ex.: condições de pagamento).
 4. Clique em **Criar orçamento**. Ele fica como rascunho até ser enviado.
+5. Se precisar, clique no orçamento para abrir e mude o **Dentista** ou a **Validade**. Sem data, vale a validade padrão da clínica, contada a partir do envio.
 
 ![Orçamentos na ficha do paciente](/ajuda/img/orcamentos-ficha.png)
 
