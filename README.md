@@ -596,6 +596,7 @@ node --env-file=.env.local scripts/criar-admin.mjs <email> <senha> <nome>
 - **Ao terminar algo:** `git add .` → `git commit -m "o que foi feito"` → `git push`
 - Para mudanças grandes, crie uma branch (`git checkout -b nome-da-mudanca`) e abra um Pull Request no GitHub.
 - **Mudou o banco?** (nova tabela, nova coluna) Crie um arquivo SQL novo em `supabase/` com a alteração (ex.: `supabase/2026-10-20-adiciona-coluna-x.sql`) e faça commit junto com o código, para que os outros possam aplicar no banco deles.
+- **Mudou uma dependência?** O deploy instala com `npm ci`, usando o npm da imagem `node:24-alpine`, que pode ser mais novo e mais rigoroso que o seu. Antes do PR, confira com a versão de lá (ela aparece no log do deploy): `npx npm@11.21.3 ci --dry-run`. Se acusar `Missing: ... from lock file`, refaça o lock com `npx npm@11.21.3 install --package-lock-only`.
 
 ## Estrutura
 
