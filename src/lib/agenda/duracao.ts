@@ -16,10 +16,30 @@ export function minutosEntre(inicio: string, fim: string): number {
   return Math.max(0, emMinutos(fim) - emMinutos(inicio))
 }
 
-/** Fim ao remarcar o início: mantém a duração (30 min se o fim não vinha depois do início), sem passar das 23:59. */
-export function fimAoMudarInicio(inicio: string, fim: string, novoInicio: string): string {
-  const novo = somarMinutos(novoInicio, minutosEntre(inicio, fim) || 30)
+/** Como o fim acompanha o início: a duração a manter e o fim escolhido à mão, se houver. */
+export type RegraFim = { duracao: number; fimManual: string | null }
+
+/**
+ * Fim ao remarcar o início. O fim escolhido à mão fica, se vier depois do novo início; senão mantém a
+ * duração (30 min se não havia), sem passar das 23:59. A duração vem da regra, e não do fim na tela,
+ * porque o relógio avisa a cada clique (hora e depois minuto).
+ */
+export function fimAoMudarInicio(novoInicio: string, { duracao, fimManual }: RegraFim): string {
+  if (fimManual && minutosEntre(novoInicio, fimManual) > 0) return fimManual
+  const novo = somarMinutos(novoInicio, duracao || 30)
   return novo > '23:59' ? '23:59' : novo
+}
+
+/** Regra depois de escolher o fim à mão. */
+export function regraAoMudarFim(regra: RegraFim, inicio: string, fim: string): RegraFim {
+  return { duracao: minutosEntre(inicio, fim) || regra.duracao, fimManual: fim }
+}
+
+/** Regra ao abrir o relógio do início: com fim à mão, a duração a manter é a que está na tela. */
+export function regraAoAbrirInicio(regra: RegraFim, inicio: string, fim: string): RegraFim {
+  if (!regra.fimManual) return regra
+  if (fim !== regra.fimManual) return { ...regra, fimManual: null }
+  return regraAoMudarFim(regra, inicio, fim)
 }
 
 /** 15 → '15 min', 60 → '1h', 75 → '1h15'; 0 → '—'. */

@@ -1,27 +1,38 @@
 'use client'
 
-import { useState } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { ExternalLink, Play, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { urlPlayer, urlYoutube, type VideoAjuda } from '@/content/ajuda/videos'
 
-type Props = { videos: VideoAjuda[]; inicial?: string | null }
+type Aberto = { aberto: string | null; setAberto: (chave: string | null) => void }
+const ContextoVideo = createContext<Aberto | null>(null)
 
-// Vídeos de um capítulo do manual. Nada do YouTube carrega antes do clique; um player por vez.
-export function VideosCapitulo({ videos, inicial = null }: Props) {
+// Envolve o manual inteiro: um player por vez na página, e não um por capítulo.
+// A chave é `capítulo/vídeo`, porque o mesmo vídeo pode aparecer em dois capítulos.
+export function VideosAjuda({ children, inicial = null }: { children?: ReactNode; inicial?: string | null }) {
   const [aberto, setAberto] = useState<string | null>(inicial)
+  return <ContextoVideo.Provider value={{ aberto, setAberto }}>{children}</ContextoVideo.Provider>
+}
+
+// Vídeos de um capítulo do manual. Nada do YouTube carrega antes do clique.
+export function VideosCapitulo({ capitulo, videos }: { capitulo: string; videos: VideoAjuda[] }) {
+  const contexto = useContext(ContextoVideo)
+  if (!contexto) throw new Error('VideosCapitulo precisa estar dentro de VideosAjuda')
+  const { aberto, setAberto } = contexto
+  const chave = (v: VideoAjuda) => `${capitulo}/${v.id}`
   if (videos.length === 0) return null
-  const video = videos.find(v => v.id === aberto) ?? null
+  const video = videos.find(v => chave(v) === aberto) ?? null
 
   return (
     <div className="print:hidden mt-4 mb-6">
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {videos.map(v => (
           <li key={v.id}>
-            <button type="button" onClick={() => setAberto(v.id)} aria-pressed={v.id === aberto}
+            <button type="button" onClick={() => setAberto(chave(v))} aria-pressed={chave(v) === aberto}
               className={cn(
                 'w-full h-full flex items-center gap-3 p-3 rounded-lg border text-left transition-colors',
-                v.id === aberto ? 'border-petroleo bg-petroleo-50' : 'border-linha bg-white hover:bg-porcelana',
+                chave(v) === aberto ? 'border-petroleo bg-petroleo-50' : 'border-linha bg-white hover:bg-porcelana',
               )}>
               <span className="shrink-0 grid place-items-center w-10 h-10 rounded-full bg-petroleo text-white">
                 <Play className="w-4 h-4 ml-0.5" fill="currentColor" aria-hidden="true" />

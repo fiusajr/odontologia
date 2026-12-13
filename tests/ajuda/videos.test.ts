@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, it, expect } from 'vitest'
 import { INDICE } from '@/content/ajuda/indice'
 import { VIDEOS, videosDoCapitulo, urlPlayer, urlYoutube, type VideoAjuda } from '@/content/ajuda/videos'
-import { VideosCapitulo } from '@/components/ajuda/VideosCapitulo'
+import { VideosAjuda, VideosCapitulo } from '@/components/ajuda/VideosCapitulo'
 import { ROTEIROS } from '../../scripts/videos/roteiros/index.mjs'
 
 type Roteiro = { id: string; capitulos?: string[]; tituloAjuda?: string }
@@ -12,7 +12,10 @@ const dois: VideoAjuda[] = [
   { id: 'b3', capitulos: ['agenda'], titulo: 'Marcar uma consulta', duracao: '1:40', youtubeId: 'abcdefghijk' },
   { id: 'b4', capitulos: ['agenda', 'pacientes'], titulo: 'Remarcar', duracao: '2:05', youtubeId: 'ABCDEFGHIJ_' },
 ]
-const render = (props: Parameters<typeof VideosCapitulo>[0]) => renderToStaticMarkup(createElement(VideosCapitulo, props))
+// Como na página: vários capítulos dentro de um VideosAjuda.
+const render = (capitulos: Record<string, VideoAjuda[]>, inicial: string | null = null) =>
+  renderToStaticMarkup(createElement(VideosAjuda, { inicial }, Object.entries(capitulos).map(([capitulo, videos]) =>
+    createElement(VideosCapitulo, { key: capitulo, capitulo, videos }))))
 
 describe('lista de vídeos publicados', () => {
   it('tem código do YouTube (não o link), duração e capítulos que existem', () => {
@@ -51,10 +54,10 @@ describe('funções dos vídeos', () => {
 
 describe('VideosCapitulo', () => {
   it('sem vídeos, não mostra nada', () => {
-    expect(render({ videos: [] })).toBe('')
+    expect(render({ agenda: [] })).toBe('')
   })
   it('fechado: só os cartões, nada do YouTube, fora da impressão', () => {
-    const h = render({ videos: dois })
+    const h = render({ agenda: dois })
     expect(h).not.toContain('<iframe')
     expect(h).not.toContain('youtube')
     expect(h).toContain('print:hidden')
@@ -62,10 +65,16 @@ describe('VideosCapitulo', () => {
     expect(h).toContain('1:40')
   })
   it('aberto: um player só, com título, link e botão de fechar', () => {
-    const h = render({ videos: dois, inicial: 'b3' })
+    const h = render({ agenda: dois }, 'agenda/b3')
     expect(h.match(/<iframe/g)).toHaveLength(1)
     expect(h).toContain('title="Marcar uma consulta"')
     expect(h).toContain('Abrir no YouTube')
     expect(h).toContain('Fechar vídeo')
+  })
+  it('o mesmo vídeo em dois capítulos abre só no capítulo clicado', () => {
+    const h = render({ agenda: dois, pacientes: [dois[1]] }, 'pacientes/b4')
+    expect(h.match(/<iframe/g)).toHaveLength(1)
+    expect(h.match(/aria-pressed="true"/g)).toHaveLength(1)
+    expect(h.indexOf('<iframe')).toBeGreaterThan(h.lastIndexOf('aria-pressed="true"'))
   })
 })
