@@ -15,7 +15,7 @@ import LivroCaixa from '@/components/financeiro/LivroCaixa'
 import AbaComissoes from '@/components/financeiro/AbaComissoes'
 import FluxoCaixa from '@/components/financeiro/FluxoCaixa'
 import AReceber from '@/components/financeiro/AReceber'
-import { categoryLabel } from '@/lib/livro-caixa/categorias'
+import { ProximasDespesas } from '@/components/financeiro/ProximasDespesas'
 
 type Tab = 'painel' | 'fluxo' | 'receber' | 'comissoes' | 'despesas' | 'livro'
 
@@ -236,23 +236,7 @@ export default function FinanceiroPage() {
                   </div>
                 )}
 
-                {/* Próximas despesas */}
-                {expenses.filter((e) => e.status === 'pending').length > 0 && (
-                  <div className="bg-white rounded-xl border border-linha p-5">
-                    <h3 className="font-semibold text-tinta mb-3">Próximas despesas</h3>
-                    <div className="space-y-2">
-                      {expenses.filter((e) => e.status === 'pending').map((exp) => (
-                        <div key={exp.id} className="flex items-center justify-between py-2 border-b border-porcelana last:border-0">
-                          <div>
-                            <p className="text-sm font-medium text-tinta">{exp.description}</p>
-                            <p className="text-xs text-tinta-4">{categoryLabel(exp.category)} · Vence {exp.due_date ? format(new Date(exp.due_date), 'dd/MM/yyyy') : '—'}</p>
-                          </div>
-                          <span className="text-sm font-semibold text-[#EF4444]">{formatCurrency(exp.amount)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <ProximasDespesas despesas={expenses} />
 
                 {payments.length > 0 && (
                   <div className="bg-white rounded-xl border border-linha overflow-hidden">
