@@ -14,6 +14,9 @@ COPY package.json package-lock.json ./
 # O pacote playwright (devDependency) só é usado pelos scripts locais do manual/demo;
 # não baixa navegadores aqui.
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+# Idem para o ffmpeg-static, só dos vídeos: apontar para um arquivo que já existe pula o
+# download do GitHub (que derrubaria o build se falhasse).
+ENV FFMPEG_BIN=/bin/busybox
 RUN npm ci
 
 # ── Build ───────────────────────────────────────────────────
